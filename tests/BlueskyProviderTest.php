@@ -11,12 +11,15 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedError;
 use APP\plugins\blocks\socialFeedBlock\classes\FeedException;
 use APP\plugins\blocks\socialFeedBlock\classes\Post;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class BlueskyProviderTest extends TestCase
 {
     private const FEED_URI = 'at://did:plc:abc123/app.bsky.feed.generator/whats-hot';
+
+    private const LABELLED_POST = 'at://did:plc:abc123/app.bsky.feed.post/labelled';
 
     /** @var array<int, array<string, mixed>> */
     private array $history = [];
@@ -242,8 +245,11 @@ final class BlueskyProviderTest extends TestCase
      */
     private function fetchLabelled(array $postLabels, array $authorLabels = []): array
     {
+        // Every label names its subject, as the AppView sends it, unless a test leaves it out on purpose
+        $postLabels = array_map(static fn (array $label): array => $label + ['uri' => self::LABELLED_POST], $postLabels);
+        $authorLabels = array_map(static fn (array $label): array => $label + ['uri' => 'did:plc:abc123'], $authorLabels);
         $item = ['post' => [
-            'uri' => 'at://did:plc:abc123/app.bsky.feed.post/labelled',
+            'uri' => self::LABELLED_POST,
             'author' => ['did' => 'did:plc:abc123', 'handle' => 'journal.example.com', 'labels' => $authorLabels],
             'record' => ['text' => 'The labelled text', 'createdAt' => '2026-12-01T10:00:00.000Z'],
             'labels' => $postLabels,
@@ -295,7 +301,7 @@ final class BlueskyProviderTest extends TestCase
     }
 
     #[Test]
-    public function everyLabelForAdultOrGraphicContentHidesThePost(): void
+    public function everyLabelThatHidesAPostHidesIt(): void
     {
         foreach (['!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore'] as $value) {
             self::assertSame([], $this->fetchLabelled([['val' => $value, 'src' => 'did:plc:labeler']]), $value . ' on the post');
@@ -346,7 +352,7 @@ final class BlueskyProviderTest extends TestCase
     public function aNegationOfTheAccountDoesNotCancelTheSameLabelOnThePost(): void
     {
         $posts = $this->fetchLabelled(
-            [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => 'at://did:plc:abc123/app.bsky.feed.post/labelled']],
+            [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => self::LABELLED_POST]],
             [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => 'did:plc:abc123', 'neg' => true]]
         );
 
@@ -356,10 +362,9 @@ final class BlueskyProviderTest extends TestCase
     #[Test]
     public function aNegationOfThePostCancelsTheLabelOnThePost(): void
     {
-        $uri = 'at://did:plc:abc123/app.bsky.feed.post/labelled';
         $posts = $this->fetchLabelled([
-            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => $uri],
-            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => $uri, 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => self::LABELLED_POST],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => self::LABELLED_POST, 'neg' => true],
         ]);
 
         self::assertCount(1, $posts);
@@ -398,5 +403,35 @@ final class BlueskyProviderTest extends TestCase
         ]);
 
         self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function aNegationOnlyCancelsTheLabelOfTheSameValue(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertSame([], $posts);
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function incompleteNegations(): array
+    {
+        return [
+            'without a labeller' => [['val' => '!hide', 'src' => null, 'neg' => true]],
+            'without a subject' => [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => null, 'neg' => true]],
+        ];
+    }
+
+    /** @param array<string, mixed> $negation */
+    #[Test]
+    #[DataProvider('incompleteNegations')]
+    public function aNegationThatDoesNotNameItsLabellerAndSubjectCancelsNothing(array $negation): void
+    {
+        $label = ['val' => '!hide', 'src' => $negation['src'], 'uri' => $negation['uri'] ?? self::LABELLED_POST];
+
+        self::assertSame([], $this->fetchLabelled([$label, $negation]));
     }
 }

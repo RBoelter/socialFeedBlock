@@ -123,7 +123,8 @@ final class BlueskyProvider implements FeedProvider
      * The labels in effect on a post and on its author. A negation label
      * cancels the label of the same value that the same labeller put on the
      * same subject, unless that label was put on again later. When either
-     * time is missing, the negation wins.
+     * time is missing, the negation wins. A negation that does not name its
+     * labeller and its subject cancels nothing.
      *
      * @param array<mixed> $post
      *
@@ -138,9 +139,14 @@ final class BlueskyProvider implements FeedProvider
             if ($value === null) {
                 continue;
             }
-            $key = implode("\n", [Payload::string($label, 'src') ?? '', Payload::string($label, 'uri') ?? '', $value]);
+            $source = Payload::string($label, 'src');
+            $subject = Payload::string($label, 'uri');
+            $key = implode("\n", [$source ?? '', $subject ?? '', $value]);
             $createdAt = Payload::date($label, 'cts');
             if (Payload::get($label, 'neg') === true) {
+                if ($source === null || $subject === null) {
+                    continue;
+                }
                 $negated[$key] = self::later($negated[$key] ?? null, $createdAt);
             } else {
                 $applied[$key] = [$value, self::later($applied[$key][1] ?? null, $createdAt)];
