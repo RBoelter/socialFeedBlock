@@ -12,12 +12,13 @@ Your **server** fetches the posts, caches them and renders plain HTML. Your visi
 - no cookie is set,
 - no visitor address reaches the social network.
 
-The block is also safe to leave on: a slow or unreachable network never slows your pages, because a copy of the last posts is shown instead, and after a failure the network is left alone for a few minutes.
+The block is also safe to leave on. When the posts are due for a refresh, one page view fetches them and waits for the network, at most ten seconds; every other page view meanwhile shows the last posts at once, or no block the very first time. When the network cannot be reached, the last posts stay on display and the network is left alone for a few minutes.
 
 ## Requirements
 
 - OJS 3.5 (this plugin has no 3.4 version) and PHP 8.2 or newer
 - your server must be able to make outgoing HTTPS requests to the network you choose
+- PHP's cURL extension is recommended: without it, a server that sends its answer very slowly can hold the page view that refreshes the posts for longer
 
 ## Installation
 
@@ -38,6 +39,7 @@ Install the plugin from the plugin gallery (`Settings > Website > Plugins > Plug
 | Mastodon server | The host name of the server, for example `mastodon.social`. No `https://`. |
 | Mastodon: show | The posts of an account, or public posts with a hashtag. |
 | Account or hashtag | An account name on that server without the server part, for example `PublicKnowledgeProject`, or a hashtag without `#`. |
+| For a hashtag, show only posts of accounts on this server | On by default, and recommended. Switched off, the block shows the hashtag's posts from every server the Mastodon server knows, so anyone in the fediverse can put text and links into your sidebar. |
 | Bluesky: show | The posts of an account, or a custom feed. |
 | Account or feed | For an account, its handle (`pkp.sfu.ca`) or DID. For a custom feed, the feed's `at://` address, which contains the DID of its creator. |
 | Number of posts | 1 to 20, default 5. |
@@ -50,16 +52,17 @@ Shown: the author's name and handle, the text with its links, the date, the coun
 
 Not shown, on purpose: avatars, images, videos and link previews. Showing them would make your visitors' browsers load files from the social network. A post with media says so and links to the original.
 
-Respected: the text of a Mastodon post behind a content warning is not shown, only the warning. Bluesky posts labelled as adult or graphic content, and posts of accounts that asked not to be shown to visitors who are not logged in, are left out.
+Respected: the text of a Mastodon post behind a content warning is not shown, only the warning and a link to the post. The same goes for a Mastodon post marked as sensitive without a warning text, and for a Bluesky post or account that moderation labelled with a warning: they show a general warning instead. Bluesky posts that moderation hid or labelled as adult or graphic content, and posts of accounts that asked not to be shown to visitors who are not logged in, are left out.
 
 ## Limits
 
 - **Mastodon servers can switch off public access** to their posts. The settings then report "The server does not allow public access to its posts". Use another server's account or ask the operator.
 - **Bluesky has no hashtag source here:** its public API refuses searches without a login.
 - Mastodon allows 300 requests per five minutes per address. With the default refresh interval that is far from being reached.
-- The block shows what other people posted. Prefer your journal's own account over a hashtag, and keep an eye on it.
+- **Deleted posts can stay visible for a while.** While the network cannot be reached, the block keeps showing the last posts it fetched, for up to seven days, including posts that were deleted in the meantime. They are gone as soon as a fetch succeeds again.
+- The block shows what other people posted. With a Mastodon hashtag, anyone who uses it decides what appears: by default only accounts on the server you entered, the whole fediverse if you switch that off. With a Bluesky custom feed, the operator of the feed decides. Prefer your journal's own account, and keep an eye on the block.
 - Your server contacts the social network, and the request comes from your server's address. Take that into account in your privacy notice if you describe which services your site talks to.
-- Your server also contacts the Mastodon host that is entered in the settings, which only administrators and journal managers can change. The plugin refuses IP addresses, `localhost`, paths and ports and only talks HTTPS, but a name that resolves to an internal address is not blocked. Do not give the settings to people you do not trust.
+- Your server also contacts the Mastodon host that is entered in the settings, which only administrators and journal managers can change. The plugin accepts only a host name there (no IP address, `localhost`, path or port), always connects with HTTPS on the standard port and follows no redirects. It does not check which address the name resolves to, so a name that points into your own network is contacted like any other. Do not give the settings to people you do not trust.
 
 ## Troubleshooting
 

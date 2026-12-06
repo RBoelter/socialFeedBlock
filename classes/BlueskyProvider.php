@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace APP\plugins\blocks\socialFeedBlock\classes;
 
+use DateTimeImmutable;
+
 /**
  * Posts from Bluesky, through the public AppView API: no account, no key.
  *
@@ -30,10 +32,15 @@ final class BlueskyProvider implements FeedProvider
     ];
 
     /**
-     * Content labelled like this is not shown: adult or graphic material, and
-     * accounts that asked not to be shown to visitors who are not logged in.
+     * Content labelled like this is not shown: content that moderation hid,
+     * adult or graphic material, and accounts that asked not to be shown to
+     * visitors who are not logged in. The values are those of the lexicon
+     * com.atproto.label.defs#labelValue; "gore" is an older one.
      */
-    private const HIDDEN_LABELS = ['!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore'];
+    private const HIDDEN_LABELS = ['!hide', '!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore'];
+
+    /** Content labelled like this is shown behind a general warning, without its text. */
+    private const WARNING_LABELS = ['!warn'];
 
     public function __construct(
         private readonly ApiClient $api,
@@ -81,9 +88,14 @@ final class BlueskyProvider implements FeedProvider
     {
         $post = Payload::get($item, 'post');
         $author = Payload::get($post, 'author');
-        if (!is_array($post) || !is_array($author) || $this->isHidden($post)) {
+        if (!is_array($post) || !is_array($author)) {
             return null;
         }
+        $labels = $this->labels($post);
+        if (array_intersect($labels, self::HIDDEN_LABELS) !== []) {
+            return null;
+        }
+        $warned = array_intersect($labels, self::WARNING_LABELS) !== [];
 
         $account = $this->accountName($author);
         $createdAt = Payload::date($post, 'record', 'createdAt') ?? Payload::date($post, 'indexedAt');
@@ -97,26 +109,68 @@ final class BlueskyProvider implements FeedProvider
             authorHandle: '@' . $account,
             url: self::WEB . '/profile/' . rawurlencode($account) . '/post/' . rawurlencode($uri[1]),
             createdAt: $createdAt,
-            html: $this->richText->toHtml(Payload::string($post, 'record', 'text') ?? '', Payload::items($post, 'record', 'facets')),
+            html: $warned ? '' : $this->richText->toHtml(Payload::string($post, 'record', 'text') ?? '', Payload::items($post, 'record', 'facets')),
             repostedBy: $this->isRepost($item) ? $this->reposterName($item) : null,
             replyCount: Payload::count($post, 'replyCount'),
             repostCount: Payload::count($post, 'repostCount'),
             likeCount: Payload::count($post, 'likeCount'),
-            hasMedia: in_array(Payload::string($post, 'embed', '$type'), self::MEDIA_EMBEDS, true)
+            hasMedia: in_array(Payload::string($post, 'embed', '$type'), self::MEDIA_EMBEDS, true),
+            sensitive: $warned
         );
     }
 
-    /** @param array<mixed> $post */
-    private function isHidden(array $post): bool
+    /**
+     * The labels in effect on a post and on its author. A negation label
+     * cancels the label of the same value that the same labeller put on the
+     * same subject, unless that label was put on again later than every
+     * negation of it. A negation without a time always wins, and so does any
+     * negation of a label that has no time. A negation that does not name its
+     * labeller and its subject cancels nothing.
+     *
+     * @param array<mixed> $post
+     *
+     * @return list<string>
+     */
+    private function labels(array $post): array
     {
-        $labels = [...Payload::items($post, 'labels'), ...Payload::items($post, 'author', 'labels')];
-        foreach ($labels as $label) {
-            if (in_array(Payload::string($label, 'val'), self::HIDDEN_LABELS, true)) {
-                return true;
+        $applied = [];
+        $negated = [];
+        $negatedWithoutTime = [];
+        foreach ([...Payload::items($post, 'labels'), ...Payload::items($post, 'author', 'labels')] as $label) {
+            $value = Payload::string($label, 'val');
+            if ($value === null) {
+                continue;
+            }
+            $source = Payload::string($label, 'src') ?? '';
+            $subject = Payload::string($label, 'uri') ?? '';
+            $key = implode("\n", [$source, $subject, $value]);
+            $createdAt = Payload::date($label, 'cts');
+            if (Payload::get($label, 'neg') === true) {
+                if ($source === '' || $subject === '') {
+                    continue;
+                }
+                $negated[$key] = self::later($negated[$key] ?? null, $createdAt);
+                if ($createdAt === null) {
+                    $negatedWithoutTime[$key] = true;
+                }
+            } else {
+                $applied[$key] = [$value, self::later($applied[$key][1] ?? null, $createdAt)];
             }
         }
 
-        return false;
+        $inEffect = array_filter(
+            $applied,
+            static fn (array $label, string $key): bool => !array_key_exists($key, $negated)
+                || (!isset($negatedWithoutTime[$key]) && $label[1] !== null && $label[1] > $negated[$key]),
+            ARRAY_FILTER_USE_BOTH
+        );
+
+        return array_values(array_column($inEffect, 0));
+    }
+
+    private static function later(?DateTimeImmutable $one, ?DateTimeImmutable $other): ?DateTimeImmutable
+    {
+        return $one === null || ($other !== null && $other > $one) ? $other : $one;
     }
 
     /**

@@ -48,6 +48,15 @@ msgstr "Account or hashtag"
 msgid "plugins.blocks.socialFeed.settings.mastodonHandle.desc"
 msgstr "An account name on this server without the server part (for example PublicKnowledgeProject), or a hashtag without #."
 
+msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
+msgstr "For a hashtag, show only posts of accounts on this server (recommended)"
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
+msgstr "With a hashtag, anyone who uses it decides what appears in your sidebar. Without the restriction to this server, that includes accounts on any server in the fediverse."
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
+msgstr "With a custom feed, its operator decides what appears in your sidebar."
+
 msgid "plugins.blocks.socialFeed.settings.blueskySource"
 msgstr "Show"
 
@@ -131,6 +140,12 @@ msgstr "The settings were saved, but the posts could not be loaded: {$reason}"
 
 msgid "plugins.blocks.socialFeed.repostedBy"
 msgstr "Reposted by {$name}"
+
+msgid "plugins.blocks.socialFeed.sensitive"
+msgstr "This post may contain sensitive content."
+
+msgid "plugins.blocks.socialFeed.viewOriginal"
+msgstr "View the original"
 
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "This post contains images or video. View the original."

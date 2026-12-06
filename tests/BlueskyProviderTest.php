@@ -11,12 +11,15 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedError;
 use APP\plugins\blocks\socialFeedBlock\classes\FeedException;
 use APP\plugins\blocks\socialFeedBlock\classes\Post;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class BlueskyProviderTest extends TestCase
 {
     private const FEED_URI = 'at://did:plc:abc123/app.bsky.feed.generator/whats-hot';
+
+    private const LABELLED_POST = 'at://did:plc:abc123/app.bsky.feed.post/labelled';
 
     /** @var array<int, array<string, mixed>> */
     private array $history = [];
@@ -230,5 +233,267 @@ final class BlueskyProviderTest extends TestCase
         } catch (FeedException $exception) {
             self::assertSame(FeedError::NotFound, $exception->getError());
         }
+    }
+
+    /**
+     * A feed with one post that carries the given labels.
+     *
+     * @param list<array<string, mixed>> $postLabels
+     * @param list<array<string, mixed>> $authorLabels
+     *
+     * @return list<Post>
+     */
+    private function fetchLabelled(array $postLabels, array $authorLabels = []): array
+    {
+        // Every label names its subject, as the AppView sends it, unless a test leaves it out on purpose
+        $postLabels = array_map(static fn (array $label): array => $label + ['uri' => self::LABELLED_POST], $postLabels);
+        $authorLabels = array_map(static fn (array $label): array => $label + ['uri' => 'did:plc:abc123'], $authorLabels);
+        $item = ['post' => [
+            'uri' => self::LABELLED_POST,
+            'author' => ['did' => 'did:plc:abc123', 'handle' => 'journal.example.com', 'labels' => $authorLabels],
+            'record' => ['text' => 'The labelled text', 'createdAt' => '2026-12-01T10:00:00.000Z'],
+            'labels' => $postLabels,
+        ]];
+
+        return $this->provider([new Response(200, [], json_encode(['feed' => [$item]], JSON_THROW_ON_ERROR))])->fetch($this->author());
+    }
+
+    #[Test]
+    public function aPostThatModerationHidIsLeftOut(): void
+    {
+        self::assertSame([], $this->fetchLabelled([['val' => '!hide', 'src' => 'did:plc:labeler']]));
+    }
+
+    #[Test]
+    public function thePostsOfAnAccountThatModerationHidAreLeftOut(): void
+    {
+        self::assertSame([], $this->fetchLabelled([], [['val' => '!hide', 'src' => 'did:plc:labeler']]));
+    }
+
+    #[Test]
+    public function aPostWithAWarningLabelShowsOnlyAWarningAndTheLink(): void
+    {
+        $posts = $this->fetchLabelled([['val' => '!warn', 'src' => 'did:plc:labeler']]);
+
+        self::assertCount(1, $posts);
+        self::assertTrue($posts[0]->sensitive);
+        self::assertSame('', $posts[0]->html, 'the text must not be shown');
+        self::assertNull($posts[0]->contentWarning);
+        self::assertSame('https://bsky.app/profile/journal.example.com/post/labelled', $posts[0]->url);
+    }
+
+    #[Test]
+    public function thePostsOfAnAccountWithAWarningLabelShowOnlyAWarning(): void
+    {
+        $posts = $this->fetchLabelled([], [['val' => '!warn', 'src' => 'did:plc:labeler']]);
+
+        self::assertTrue($posts[0]->sensitive);
+        self::assertSame('', $posts[0]->html);
+    }
+
+    #[Test]
+    public function aPostWithoutLabelsIsShownWithItsText(): void
+    {
+        $posts = $this->fetchLabelled([]);
+
+        self::assertFalse($posts[0]->sensitive);
+        self::assertSame('The labelled text', $posts[0]->html);
+    }
+
+    #[Test]
+    public function everyLabelThatHidesAPostHidesIt(): void
+    {
+        foreach (['!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore'] as $value) {
+            self::assertSame([], $this->fetchLabelled([['val' => $value, 'src' => 'did:plc:labeler']]), $value . ' on the post');
+            self::assertSame([], $this->fetchLabelled([], [['val' => $value, 'src' => 'did:plc:labeler']]), $value . ' on the account');
+        }
+    }
+
+    #[Test]
+    public function aNegationLabelCancelsTheLabelItNegates(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+            ['val' => '!warn', 'src' => 'did:plc:labeler'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+        self::assertFalse($posts[0]->sensitive);
+        self::assertSame('The labelled text', $posts[0]->html);
+    }
+
+    #[Test]
+    public function aNegationLabelOnlyCancelsTheLabelOfTheSameLabeller(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:moderation'],
+            ['val' => '!hide', 'src' => 'did:plc:someoneelse', 'neg' => true],
+        ]);
+
+        self::assertSame([], $posts);
+    }
+
+    #[Test]
+    public function aNegationLabelAloneDoesNotHideOrWarn(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+        self::assertFalse($posts[0]->sensitive);
+        self::assertSame('The labelled text', $posts[0]->html);
+    }
+
+    #[Test]
+    public function aNegationOfTheAccountDoesNotCancelTheSameLabelOnThePost(): void
+    {
+        $posts = $this->fetchLabelled(
+            [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => self::LABELLED_POST]],
+            [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => 'did:plc:abc123', 'neg' => true]]
+        );
+
+        self::assertSame([], $posts);
+    }
+
+    #[Test]
+    public function aNegationOfThePostCancelsTheLabelOnThePost(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => self::LABELLED_POST],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => self::LABELLED_POST, 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function aLabelPutOnAgainAfterItsNegationIsInEffect(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+        ]);
+
+        self::assertSame([], $posts);
+    }
+
+    #[Test]
+    public function aNegationAfterTheLastLabelCancelsIt(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.5Z', 'neg' => true],
+        ]);
+
+        self::assertFalse($posts[0]->sensitive, 'the order in the list and the precision of the times do not matter');
+    }
+
+    #[Test]
+    public function aNegationWithoutATimeWinsOverATimedLabel(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function aNegationWithoutATimeWinsEvenBesideAnEarlierTimedOne(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00.000Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function theLatestOfSeveralNegationsDecides(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts, 'an earlier negation listed later does not bring the label back');
+    }
+
+    #[Test]
+    public function aNegationWithoutATimeWinsWhereverItIsListed(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00.000Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+        ]);
+
+        self::assertCount(1, $posts, 'a timed negation listed after it does not take its place');
+    }
+
+    #[Test]
+    public function aNegationAtTheSameTimeAsTheLabelCancelsIt(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00Z', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function aNegationWinsWhenTheLabelHasNoTime(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function aNegationOnlyCancelsTheLabelOfTheSameValue(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertSame([], $posts);
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function incompleteNegations(): array
+    {
+        return [
+            'without a labeller' => [['val' => '!hide', 'src' => null, 'neg' => true]],
+            'without a subject' => [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => null, 'neg' => true]],
+            'with an empty labeller' => [['val' => '!hide', 'src' => '', 'neg' => true]],
+            'with an empty subject' => [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => '', 'neg' => true]],
+        ];
+    }
+
+    /** @param array<string, mixed> $negation */
+    #[Test]
+    #[DataProvider('incompleteNegations')]
+    public function aNegationThatDoesNotNameItsLabellerAndSubjectCancelsNothing(array $negation): void
+    {
+        // The label lacks the same part, so only the missing part can keep them apart
+        $label = ['val' => '!hide', 'src' => $negation['src'], 'uri' => array_key_exists('uri', $negation) ? $negation['uri'] : self::LABELLED_POST];
+
+        self::assertSame([], $this->fetchLabelled([$label, $negation]));
     }
 }

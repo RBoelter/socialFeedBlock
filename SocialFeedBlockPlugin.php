@@ -55,13 +55,14 @@ class SocialFeedBlockPlugin extends BlockPlugin
     public function createFeedService(): FeedService
     {
         $api = new ApiClient(Application::get()->getHttpClient());
+        $cache = Cache::store();
 
         return new FeedService(
             [
-                FeedConfig::NETWORK_MASTODON => new MastodonProvider($api, new HtmlSanitizer()),
+                FeedConfig::NETWORK_MASTODON => new MastodonProvider($api, new HtmlSanitizer(), $cache),
                 FeedConfig::NETWORK_BLUESKY => new BlueskyProvider($api, new BlueskyRichText()),
             ],
-            Cache::store(),
+            $cache,
             static function (string $message): void {
                 error_log($message);
             }

@@ -9,13 +9,20 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedError;
 use APP\plugins\blocks\socialFeedBlock\classes\FeedException;
 use APP\plugins\blocks\socialFeedBlock\classes\FeedService;
 use APP\plugins\blocks\socialFeedBlock\classes\Post;
+use Closure;
 use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\FileStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Store;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Throwable;
+use TypeError;
 
 final class FeedServiceTest extends TestCase
 {
@@ -33,8 +40,13 @@ final class FeedServiceTest extends TestCase
     protected function setUp(): void
     {
         Carbon::setTestNow(self::START);
+        $this->useStore(new ArrayStore());
+    }
+
+    private function useStore(Store $store): void
+    {
         $this->provider = new FakeProvider();
-        $this->cache = new Repository(new ArrayStore());
+        $this->cache = new Repository($store);
         $this->reported = [];
         $this->service = new FeedService(
             ['mastodon' => $this->provider],
@@ -250,6 +262,7 @@ final class FeedServiceTest extends TestCase
 
         $this->service->refresh($this->config());
 
+        self::assertFalse($this->cache->has($this->config()->cacheKey() . ':failed'));
         self::assertSame(['back'], self::names($this->service->getPosts($this->config())));
     }
 
@@ -280,5 +293,229 @@ final class FeedServiceTest extends TestCase
         $this->expectException(LogicException::class);
 
         $service->getPosts($this->config());
+    }
+
+    private function lockKey(): string
+    {
+        return $this->config()->cacheKey() . ':refreshing';
+    }
+
+    #[Test]
+    public function whileOneRequestRefreshesTheOthersGetTheLastGoodCopyAtOnce(): void
+    {
+        $this->provider->answers = [[FakeProvider::post('good')], [FakeProvider::post('new')]];
+        $this->service->getPosts($this->config());
+        $this->later(20);
+
+        $servedMeanwhile = null;
+        $this->provider->whileFetching = function () use (&$servedMeanwhile): void {
+            $this->provider->whileFetching = null;
+            $servedMeanwhile = $this->service->getPosts($this->config());
+        };
+
+        self::assertSame(['new'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(['good'], self::names($servedMeanwhile));
+        self::assertSame(2, $this->provider->calls, 'the request that arrived meanwhile must not fetch too');
+    }
+
+    #[Test]
+    public function whileTheFirstFetchRunsTheOthersGetAnEmptyList(): void
+    {
+        $this->provider->answers = [[FakeProvider::post('first')]];
+
+        $servedMeanwhile = null;
+        $this->provider->whileFetching = function () use (&$servedMeanwhile): void {
+            $this->provider->whileFetching = null;
+            $servedMeanwhile = $this->service->getPosts($this->config());
+        };
+
+        self::assertSame(['first'], self::names($this->service->getPosts($this->config())));
+        self::assertSame([], $servedMeanwhile);
+        self::assertSame(1, $this->provider->calls);
+    }
+
+    #[Test]
+    public function theLockIsReleasedAfterASuccessAndAfterAFailure(): void
+    {
+        $this->provider->answers = [[FakeProvider::post('good')], new FeedException(FeedError::ServerError, 'HTTP 503')];
+
+        $this->service->getPosts($this->config());
+        self::assertFalse($this->cache->has($this->lockKey()), 'after a success');
+
+        $this->later(20);
+        $this->service->getPosts($this->config());
+        self::assertFalse($this->cache->has($this->lockKey()), 'after a failure');
+    }
+
+    /** @return iterable<string, array{0: Store}> */
+    public static function stores(): iterable
+    {
+        yield 'a store whose add() checks the expiry' => [new ArrayStore()];
+        yield 'a store whose add() ignores the expiry, like the opcache store' => [new OpcacheLikeStore()];
+    }
+
+    #[Test]
+    #[DataProvider('stores')]
+    public function aLockLeftBehindByACrashedRequestOnlyBlocksUntilItExpires(Store $store): void
+    {
+        $this->useStore($store);
+        $this->provider->answers = [[FakeProvider::post('good')], [FakeProvider::post('new')]];
+        $this->service->getPosts($this->config());
+        $this->later(20);
+        // a request that died while it held the lock
+        $this->cache->put($this->lockKey(), true, FeedService::REFRESH_LOCK_SECONDS);
+
+        self::assertSame(['good'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(1, $this->provider->calls, 'the lock is respected while it is valid');
+
+        Carbon::setTestNow(Carbon::parse(self::START)->addMinutes(20)->addSeconds(FeedService::REFRESH_LOCK_SECONDS + 1));
+
+        self::assertSame(['new'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(2, $this->provider->calls, 'an expired lock must not block the refresh');
+    }
+
+    /** @return array<string, array{Throwable}> */
+    public static function unexpectedErrors(): array
+    {
+        return [
+            'an exception' => [new RuntimeException('a bug in mapping')],
+            'an error' => [new TypeError('a bug in mapping')],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unexpectedErrors')]
+    public function anUnexpectedErrorIsReportedBacksOffAndShowsTheLastGoodCopy(Throwable $error): void
+    {
+        $this->provider->answers = [[FakeProvider::post('good')], $error];
+        $this->service->getPosts($this->config());
+        $this->later(20);
+
+        self::assertSame(['good'], self::names($this->service->getPosts($this->config())));
+        self::assertCount(1, $this->reported);
+        self::assertStringContainsString($error::class . ': a bug in mapping', $this->reported[0]);
+
+        $this->later(22);
+        $this->service->getPosts($this->config());
+        self::assertSame(2, $this->provider->calls, 'the provider must not be asked again within the back-off');
+        self::assertFalse($this->cache->has($this->lockKey()));
+    }
+
+    #[Test]
+    public function anExpiredLockOnTheFileStoreIsTakenOverByOneRequestOnly(): void
+    {
+        $files = new class () extends Filesystem {
+            public ?string $watchedPath = null;
+
+            public ?Closure $afterReading = null;
+
+            public function get($path, $lock = false)
+            {
+                $contents = parent::get($path, $lock);
+                if ($path === $this->watchedPath && $this->afterReading !== null) {
+                    $afterReading = $this->afterReading;
+                    $this->afterReading = null;
+                    $afterReading();
+                }
+
+                return $contents;
+            }
+        };
+        $directory = sys_get_temp_dir() . '/socialFeedBlock-test-' . bin2hex(random_bytes(6));
+        $store = new FileStore($files, $directory);
+        $files->watchedPath = $store->path($this->lockKey());
+        $this->useStore($store);
+
+        try {
+            // a request that died while it held the lock
+            $this->cache->put($this->lockKey(), 'crashed', FeedService::REFRESH_LOCK_SECONDS);
+            Carbon::setTestNow(Carbon::parse(self::START)->addSeconds(FeedService::REFRESH_LOCK_SECONDS + 1));
+            $otherHasTheLock = false;
+            $files->afterReading = function () use ($store, &$otherHasTheLock): void {
+                // another request takes over the expired lock while this one looks at it
+                $otherHasTheLock = $store->add($this->lockKey(), 'the other request', FeedService::REFRESH_LOCK_SECONDS);
+            };
+            $this->provider->answers = [[FakeProvider::post('new')]];
+
+            $this->service->getPosts($this->config());
+
+            self::assertFalse($otherHasTheLock && $this->provider->calls === 1, 'two requests must not both hold the lock');
+        } finally {
+            (new Filesystem())->deleteDirectory($directory);
+        }
+    }
+
+    #[Test]
+    public function aRefreshThatOutlivedItsLockLeavesTheNextLockAlone(): void
+    {
+        $this->provider->answers = [[FakeProvider::post('slow')]];
+        $this->provider->whileFetching = function (): void {
+            // the lock expires and another request takes it while this refresh still runs
+            Carbon::setTestNow(Carbon::parse(self::START)->addSeconds(FeedService::REFRESH_LOCK_SECONDS + 1));
+            self::assertNull($this->cache->get($this->lockKey()));
+            $this->cache->put($this->lockKey(), 'the other request', FeedService::REFRESH_LOCK_SECONDS);
+        };
+
+        $this->service->getPosts($this->config());
+
+        self::assertSame('the other request', $this->cache->get($this->lockKey()));
+    }
+
+    /** Runs what another request does at the moment this one is about to take the lock. */
+    private function beforeTheLockIsTaken(Closure $otherRequest): void
+    {
+        $store = new class () extends ArrayStore {
+            public ?Closure $beforeAdd = null;
+
+            public function add(string $key, mixed $value, int $seconds): bool
+            {
+                if ($this->beforeAdd !== null) {
+                    ($this->beforeAdd)();
+                }
+
+                return $this->get($key) === null && $this->put($key, $value, $seconds);
+            }
+        };
+        $this->useStore($store);
+        $store->beforeAdd = static function () use ($store, $otherRequest): void {
+            $store->beforeAdd = null;
+            $otherRequest();
+        };
+    }
+
+    /** @param list<list<Post>|Throwable> $answers */
+    private function otherRequest(array $answers): FeedService
+    {
+        $provider = new FakeProvider();
+        $provider->answers = $answers;
+
+        return new FeedService(['mastodon' => $provider], $this->cache, static function (string $message): void {
+        });
+    }
+
+    #[Test]
+    public function aRefreshThatFinishedJustBeforeTheLockWasTakenIsNotRepeated(): void
+    {
+        $this->beforeTheLockIsTaken(function (): void {
+            $this->otherRequest([[FakeProvider::post('from the other request')]])->refresh($this->config());
+        });
+
+        self::assertSame(['from the other request'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(0, $this->provider->calls, 'the posts the other request just stored are used');
+        self::assertFalse($this->cache->has($this->lockKey()));
+    }
+
+    #[Test]
+    public function aRefreshThatFailedJustBeforeTheLockWasTakenIsNotRepeated(): void
+    {
+        $this->beforeTheLockIsTaken(function (): void {
+            $this->otherRequest([new FeedException(FeedError::Unreachable, 'timed out')])->getPosts($this->config());
+        });
+        // the last good copy of an earlier refresh, whose fresh copy has expired
+        $this->cache->put($this->config()->cacheKey() . ':stale', [FakeProvider::post('good')->toArray()], 3600);
+
+        self::assertSame(['good'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(0, $this->provider->calls, 'the back-off the other request just started is respected');
+        self::assertFalse($this->cache->has($this->lockKey()));
     }
 }
