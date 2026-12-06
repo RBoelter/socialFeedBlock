@@ -125,22 +125,29 @@ final class FeedService
     /**
      * Takes the refresh lock of a feed.
      *
+     * - add() of the file store, OJS 3.5's default, is atomic and takes over
+     *   an expired lock itself. It comes first: the file store's get() deletes
+     *   an expired entry without a lock, which could delete the lock another
+     *   request has just taken.
      * - A refresh that dies before it lets go (fatal error, killed worker)
      *   leaves the lock behind until it expires. The opcache store's add()
      *   still refuses an expired entry until get() has read and removed it, so
-     *   the lock is read first.
-     * - add() of the file store, OJS 3.5's default, is atomic. The opcache
-     *   store checks and writes in two steps, so there two requests can, rarely,
-     *   both get the lock. Both then fetch, and the copy written last is kept.
+     *   a refused lock is read before the second try.
+     * - The opcache store checks and writes in two steps, so there two requests
+     *   can, rarely, both get the lock. Both then fetch, and the copy written
+     *   last is kept.
      *
      * @return ?string a token that identifies this holder, null when the lock is taken
      */
     private function lock(string $lockKey): ?string
     {
+        $token = bin2hex(random_bytes(8));
+        if ($this->cache->add($lockKey, $token, self::REFRESH_LOCK_SECONDS)) {
+            return $token;
+        }
         if ($this->cache->get($lockKey) !== null) {
             return null;
         }
-        $token = bin2hex(random_bytes(8));
 
         return $this->cache->add($lockKey, $token, self::REFRESH_LOCK_SECONDS) ? $token : null;
     }

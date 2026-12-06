@@ -11,8 +11,10 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedService;
 use APP\plugins\blocks\socialFeedBlock\classes\Post;
 use Closure;
 use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\FileStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Contracts\Cache\Store;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -397,6 +399,50 @@ final class FeedServiceTest extends TestCase
         $this->service->getPosts($this->config());
         self::assertSame(2, $this->provider->calls, 'the provider must not be asked again within the back-off');
         self::assertFalse($this->cache->has($this->lockKey()));
+    }
+
+    #[Test]
+    public function anExpiredLockOnTheFileStoreIsTakenOverByOneRequestOnly(): void
+    {
+        $files = new class () extends Filesystem {
+            public ?string $watchedPath = null;
+
+            public ?Closure $afterReading = null;
+
+            public function get($path, $lock = false)
+            {
+                $contents = parent::get($path, $lock);
+                if ($path === $this->watchedPath && $this->afterReading !== null) {
+                    $afterReading = $this->afterReading;
+                    $this->afterReading = null;
+                    $afterReading();
+                }
+
+                return $contents;
+            }
+        };
+        $directory = sys_get_temp_dir() . '/socialFeedBlock-test-' . bin2hex(random_bytes(6));
+        $store = new FileStore($files, $directory);
+        $files->watchedPath = $store->path($this->lockKey());
+        $this->useStore($store);
+
+        try {
+            // a request that died while it held the lock
+            $this->cache->put($this->lockKey(), 'crashed', FeedService::REFRESH_LOCK_SECONDS);
+            Carbon::setTestNow(Carbon::parse(self::START)->addSeconds(FeedService::REFRESH_LOCK_SECONDS + 1));
+            $otherHasTheLock = false;
+            $files->afterReading = function () use ($store, &$otherHasTheLock): void {
+                // another request takes over the expired lock while this one looks at it
+                $otherHasTheLock = $store->add($this->lockKey(), 'the other request', FeedService::REFRESH_LOCK_SECONDS);
+            };
+            $this->provider->answers = [[FakeProvider::post('new')]];
+
+            $this->service->getPosts($this->config());
+
+            self::assertFalse($otherHasTheLock && $this->provider->calls === 1, 'two requests must not both hold the lock');
+        } finally {
+            (new Filesystem())->deleteDirectory($directory);
+        }
     }
 
     #[Test]
