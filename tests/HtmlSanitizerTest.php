@@ -84,6 +84,9 @@ final class HtmlSanitizerTest extends TestCase
         yield 'javascript link' => ['<a href="javascript:alert(1)">a</a>', '<a>a</a>'];
         yield 'data link' => ['<a href="data:text/html;base64,PHNjcmlwdD4=">a</a>', '<a>a</a>'];
         yield 'mailto link' => ['<a href="mailto:x@example.org">a</a>', '<a>a</a>'];
+        yield 'link into the journal itself' => ['<a href="/index.php/journal/login/signOut">a</a>', '<a>a</a>'];
+        yield 'relative link' => ['<a href="page.html">a</a>', '<a>a</a>'];
+        yield 'link without a scheme' => ['<a href="//other.example/x">a</a>', '<a>a</a>'];
         yield 'image with an error handler' => ['<img src=x onerror=alert(1)>b', 'b'];
         yield 'svg' => ['<svg onload="alert(1)"><circle/></svg>t', 't'];
         yield 'an unclosed tag' => ['<p><strong>a', '<p><strong>a</strong></p>'];

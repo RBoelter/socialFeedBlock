@@ -6,6 +6,7 @@ namespace APP\plugins\blocks\socialFeedBlock\classes;
 
 use HTMLPurifier;
 use HTMLPurifier_Config;
+use HTMLPurifier_URIFilter;
 
 /**
  * Reduces the HTML a Mastodon server sends to a small, safe subset.
@@ -58,6 +59,18 @@ final class HtmlSanitizer
         // The definition cache would write to disk; sanitising only happens on a
         // cache miss of the feed, so building the definition each time is cheap.
         $config->set('Cache.DefinitionImpl', null);
+        // A link without scheme and host would point into the journal itself, and
+        // would open in the same tab; Mastodon only sends absolute links
+        $config->set('URI.DefinitionID', 'socialFeedBlock');
+        $config->set('URI.DefinitionRev', 1);
+        $config->maybeGetRawURIDefinition()?->addFilter(new class () extends HTMLPurifier_URIFilter {
+            public $name = 'SocialFeedBlockAbsoluteOnly';
+
+            public function filter(&$uri, $config, $context)
+            {
+                return $uri->scheme !== null && $uri->host !== null && $uri->host !== '';
+            }
+        }, $config);
 
         return $config;
     }
