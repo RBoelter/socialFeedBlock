@@ -7,7 +7,6 @@ namespace APP\plugins\blocks\socialFeedBlock\classes;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
-use Psr\Http\Message\StreamInterface;
 
 /**
  * Reads JSON from a public API under hard limits: a slow, endless or hostile
@@ -17,11 +16,13 @@ use Psr\Http\Message\StreamInterface;
 final class ApiClient
 {
     public const CONNECT_TIMEOUT_SECONDS = 3;
+
+    /** The longest a request may take as a whole, from connecting to the last byte. */
     public const TIMEOUT_SECONDS = 5;
+
     public const MAX_REDIRECTS = 2;
     public const MAX_BODY_BYTES = 2097152;
 
-    private const READ_CHUNK_BYTES = 8192;
     private const MAX_JSON_DEPTH = 32;
 
     public function __construct(private readonly ClientInterface $http)
@@ -37,18 +38,24 @@ final class ApiClient
      */
     public function getJson(string $url, array $query = []): array
     {
+        $body = new LimitedSink(self::MAX_BODY_BYTES, microtime(true) + self::TIMEOUT_SECONDS);
+
         try {
             $response = $this->http->request('GET', $url, [
                 'query' => $query,
                 'headers' => ['Accept' => 'application/json'],
                 'connect_timeout' => self::CONNECT_TIMEOUT_SECONDS,
+                // cURL, Guzzle's choice whenever the extension is there, applies this to the
+                // whole transfer. Without cURL it limits every single read, and the sink adds
+                // the deadline for the body.
                 'timeout' => self::TIMEOUT_SECONDS,
+                'read_timeout' => self::TIMEOUT_SECONDS,
                 'http_errors' => false,
                 'allow_redirects' => ['max' => self::MAX_REDIRECTS, 'protocols' => ['https']],
-                'stream' => true,
+                'sink' => $body,
             ]);
         } catch (GuzzleException $exception) {
-            throw new FeedException(FeedError::Unreachable, $url . ' - ' . $exception->getMessage(), $exception);
+            throw $this->refused($body, $url) ?? new FeedException(FeedError::Unreachable, $url . ' - ' . $exception->getMessage(), $exception);
         }
 
         $status = $response->getStatusCode();
@@ -56,7 +63,12 @@ final class ApiClient
             throw new FeedException(self::errorForStatus($status), "HTTP {$status} from {$url}");
         }
 
-        return $this->decode($this->readLimited($response->getBody()), $url);
+        $refused = $this->refused($body, $url);
+        if ($refused !== null) {
+            throw $refused;
+        }
+
+        return $this->decode((string) $body, $url);
     }
 
     private static function errorForStatus(int $status): FeedError
@@ -71,19 +83,14 @@ final class ApiClient
         };
     }
 
-    /** Reads the body but stops as soon as it is larger than allowed. */
-    private function readLimited(StreamInterface $stream): string
+    /** The failure to report when the sink refused part of the body. */
+    private function refused(LimitedSink $body, string $url): ?FeedException
     {
-        $body = '';
-        while (!$stream->eof() && strlen($body) <= self::MAX_BODY_BYTES) {
-            $body .= $stream->read(self::READ_CHUNK_BYTES);
-        }
-
-        if (strlen($body) > self::MAX_BODY_BYTES) {
-            throw new FeedException(FeedError::InvalidResponse, 'response is larger than ' . self::MAX_BODY_BYTES . ' bytes');
-        }
-
-        return $body;
+        return match ($body->refusal()) {
+            null => null,
+            FeedError::InvalidResponse => new FeedException(FeedError::InvalidResponse, "response from {$url} is larger than " . self::MAX_BODY_BYTES . ' bytes'),
+            default => new FeedException(FeedError::Unreachable, "{$url} took longer than " . self::TIMEOUT_SECONDS . ' seconds'),
+        };
     }
 
     /** @return array<mixed> */
