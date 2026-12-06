@@ -20,7 +20,6 @@ final class ApiClient
     /** The longest a request may take as a whole, from connecting to the last byte. */
     public const TIMEOUT_SECONDS = 5;
 
-    public const MAX_REDIRECTS = 2;
     public const MAX_BODY_BYTES = 2097152;
 
     private const MAX_JSON_DEPTH = 32;
@@ -51,7 +50,9 @@ final class ApiClient
                 'timeout' => self::TIMEOUT_SECONDS,
                 'read_timeout' => self::TIMEOUT_SECONDS,
                 'http_errors' => false,
-                'allow_redirects' => ['max' => self::MAX_REDIRECTS, 'protocols' => ['https']],
+                // Only the host in the settings is checked, a redirect could lead anywhere,
+                // including to an address inside the server's own network
+                'allow_redirects' => false,
                 'sink' => $body,
             ]);
         } catch (GuzzleException $exception) {

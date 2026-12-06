@@ -64,41 +64,32 @@ final class ApiClientTest extends TestCase
         self::assertSame(ApiClient::TIMEOUT_SECONDS, $options['timeout']);
     }
 
-    #[Test]
-    public function itOnlyFollowsARedirectOverHttps(): void
+    /** @return iterable<string, array{0: int, 1: string}> */
+    public static function redirects(): iterable
     {
-        $client = $this->client([new Response(200, [], '[]')]);
-
-        $client->getJson('https://example.social/x');
-
-        $redirects = $this->history[0]['options']['allow_redirects'];
-        self::assertSame(ApiClient::MAX_REDIRECTS, $redirects['max']);
-        self::assertSame(['https'], $redirects['protocols']);
+        yield 'to another path on the same host' => [301, 'https://example.social/api/v2/x'];
+        yield 'to another host' => [302, 'https://elsewhere.example/api/v1/x'];
+        yield 'to an internal address and port' => [307, 'https://10.0.0.5:8443/admin'];
+        yield 'to plain http' => [308, 'http://intranet.example/secret'];
     }
 
     #[Test]
-    public function aRedirectToAnotherHttpsHostIsFollowed(): void
+    #[DataProvider('redirects')]
+    public function aRedirectIsNeverFollowed(int $status, string $location): void
     {
         $client = $this->client([
-            new Response(301, ['Location' => 'https://web.example.social/api/v1/x']),
-            new Response(200, [], '{"ok":true}'),
+            new Response($status, ['Location' => $location]),
+            new Response(200, [], '{"followed":true}'),
         ]);
-
-        self::assertSame(['ok' => true], $client->getJson('https://example.social/api/v1/x'));
-    }
-
-    #[Test]
-    public function aRedirectToPlainHttpIsRefused(): void
-    {
-        $client = $this->client([new Response(302, ['Location' => 'http://intranet.example/secret'])]);
 
         try {
             $client->getJson('https://example.social/api/v1/x');
             self::fail('a FeedException was expected');
         } catch (FeedException $exception) {
-            self::assertSame(FeedError::Unreachable, $exception->getError());
-            self::assertCount(1, $this->history, 'the plain-HTTP location must not be requested');
+            self::assertSame(FeedError::InvalidResponse, $exception->getError());
         }
+
+        self::assertCount(1, $this->history, 'the location must not be requested');
     }
 
     /** @return iterable<string, array{0: int, 1: FeedError}> */
@@ -113,7 +104,6 @@ final class ApiClientTest extends TestCase
         yield '500 is a server error' => [500, FeedError::ServerError];
         yield '503 is a server error' => [503, FeedError::ServerError];
         yield '422 is unexpected' => [422, FeedError::InvalidResponse];
-        yield '302 that was not followed is unexpected' => [302, FeedError::InvalidResponse];
     }
 
     #[Test]
