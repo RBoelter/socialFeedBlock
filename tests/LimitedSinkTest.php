@@ -54,9 +54,10 @@ final class LimitedSinkTest extends TestCase
     #[Test]
     public function afterARefusalEveryWriteIsRefusedForTheFirstReason(): void
     {
-        $sink = $this->sink(10, 0.05);
+        // Half a second leaves a busy machine time for the first write before the deadline
+        $sink = $this->sink(10, 0.5);
         $sink->write('12345678901');
-        usleep(100000);
+        usleep(600000);
 
         self::assertSame(0, $sink->write('1'), 'a smaller write must not be accepted after a refusal');
         self::assertSame(FeedError::InvalidResponse, $sink->refusal(), 'the deadline must not replace the first reason');
