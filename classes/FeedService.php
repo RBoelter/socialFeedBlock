@@ -64,6 +64,7 @@ final class FeedService
      */
     public function getPosts(FeedConfig $config): array
     {
+        // A missing provider is a programming error: fail before the cache or the lock is touched
         $this->provider($config);
         $key = $config->cacheKey();
         $lockKey = $key . self::LOCK_SUFFIX;
@@ -130,7 +131,7 @@ final class FeedService
      *   the lock is read first.
      * - add() of the file store, OJS 3.5's default, is atomic. The opcache
      *   store checks and writes in two steps, so there two requests can, rarely,
-     *   both get the lock.
+     *   both get the lock. Both then fetch, and the copy written last is kept.
      *
      * @return ?string a token that identifies this holder, null when the lock is taken
      */
