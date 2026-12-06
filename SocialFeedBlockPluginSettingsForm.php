@@ -46,11 +46,15 @@ class SocialFeedBlockPluginSettingsForm extends Form
     public function readInputData()
     {
         $this->readUserVars(Setting::names());
-        // An unticked checkbox is not submitted at all; it has to count as "off",
-        // not as "never set", which would switch a setting that defaults to on back on
         foreach (Setting::cases() as $setting) {
+            $value = $this->getData($setting->value);
             if ($setting->type() === 'bool') {
-                $this->setData($setting->value, (bool) $this->getData($setting->value));
+                // An unticked checkbox is not submitted at all; it has to count as "off",
+                // not as "never set", which would switch a setting that defaults to on back on
+                $this->setData($setting->value, (bool) $value);
+            } elseif (is_array($value)) {
+                // Only a request made by hand sends a list; the form would show it as "Array"
+                $this->setData($setting->value, '');
             }
         }
         parent::readInputData();

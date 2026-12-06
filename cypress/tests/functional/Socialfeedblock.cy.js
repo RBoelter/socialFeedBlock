@@ -241,27 +241,40 @@ describe('Social Feed Block plugin tests', function () {
         cy.get(block + ' .socialFeed_more a').should('have.attr', 'href').and('contain', 'mastodon.social');
     });
 
-    it('Stores a text field posted as a list as empty, not as "Array"', function () {
+    it('Treats a text field posted as a list as empty, also when the form is shown again', function () {
         cy.login('admin', 'admin', 'publicknowledge');
+        useMastodon('mastodon.social', 'PublicKnowledgeProject', {title: 'Old title'});
         openBlockSettings();
         cy.get(form).then($form => {
-            const body = new URLSearchParams({
-                csrfToken: $form.find('input[name="csrfToken"]').val(),
-                network: 'mastodon',
-                mastodonSource: 'account',
-                mastodonInstance: 'mastodon.social',
-                mastodonHandle: 'PublicKnowledgeProject',
-                postCount: '3',
-                cacheTtl: '15',
-                mastodonLocalOnly: '1',
+            const post = instance => {
+                const body = new URLSearchParams({
+                    csrfToken: $form.find('input[name="csrfToken"]').val(),
+                    network: 'mastodon',
+                    mastodonSource: 'account',
+                    mastodonInstance: instance,
+                    mastodonHandle: 'PublicKnowledgeProject',
+                    postCount: '3',
+                    cacheTtl: '15',
+                    mastodonLocalOnly: '1',
+                });
+                body.append('blockTitle[]', 'x');
+                return cy.request({
+                    method: 'POST',
+                    url: $form.attr('action'),
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    body: body.toString(),
+                });
+            };
+            // a failed validation shows the form again with what was posted
+            post('127.0.0.1').then(response => {
+                expect(response.body.content).to.contain('host name, such as mastodon.social');
+                expect(response.body.content).not.to.contain('value="Array"');
             });
-            body.append('blockTitle[]', 'x');
-            cy.request({
-                method: 'POST',
-                url: $form.attr('action'),
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: body.toString(),
-            }).its('status').should('eq', 200);
+            // a successful save answers without a form
+            post('mastodon.social').then(response => {
+                expect(response.body.status).to.eq(true);
+                expect(response.body.content).to.eq('');
+            });
         });
 
         openBlockSettings();
