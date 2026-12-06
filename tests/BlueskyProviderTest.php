@@ -341,4 +341,62 @@ final class BlueskyProviderTest extends TestCase
         self::assertFalse($posts[0]->sensitive);
         self::assertSame('The labelled text', $posts[0]->html);
     }
+
+    #[Test]
+    public function aNegationOfTheAccountDoesNotCancelTheSameLabelOnThePost(): void
+    {
+        $posts = $this->fetchLabelled(
+            [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => 'at://did:plc:abc123/app.bsky.feed.post/labelled']],
+            [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => 'did:plc:abc123', 'neg' => true]]
+        );
+
+        self::assertSame([], $posts);
+    }
+
+    #[Test]
+    public function aNegationOfThePostCancelsTheLabelOnThePost(): void
+    {
+        $uri = 'at://did:plc:abc123/app.bsky.feed.post/labelled';
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => $uri],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => $uri, 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function aLabelPutOnAgainAfterItsNegationIsInEffect(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+        ]);
+
+        self::assertSame([], $posts);
+    }
+
+    #[Test]
+    public function aNegationAfterTheLastLabelCancelsIt(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.5Z', 'neg' => true],
+        ]);
+
+        self::assertFalse($posts[0]->sensitive, 'the order in the list and the precision of the times do not matter');
+    }
+
+    #[Test]
+    public function aNegationWinsWhenTheLabelHasNoTime(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace APP\plugins\blocks\socialFeedBlock\classes;
 
+use DateTimeImmutable;
+
 /**
  * Posts from Bluesky, through the public AppView API: no account, no key.
  *
@@ -120,7 +122,8 @@ final class BlueskyProvider implements FeedProvider
     /**
      * The labels in effect on a post and on its author. A negation label
      * cancels the label of the same value that the same labeller put on the
-     * same subject.
+     * same subject, unless that label was put on again later. When either
+     * time is missing, the negation wins.
      *
      * @param array<mixed> $post
      *
@@ -135,15 +138,28 @@ final class BlueskyProvider implements FeedProvider
             if ($value === null) {
                 continue;
             }
-            $source = implode(' ', [Payload::string($label, 'src') ?? '', Payload::string($label, 'uri') ?? '', $value]);
+            $key = implode("\n", [Payload::string($label, 'src') ?? '', Payload::string($label, 'uri') ?? '', $value]);
+            $createdAt = Payload::date($label, 'cts');
             if (Payload::get($label, 'neg') === true) {
-                $negated[$source] = true;
+                $negated[$key] = self::later($negated[$key] ?? null, $createdAt);
             } else {
-                $applied[$source] = $value;
+                $applied[$key] = [$value, self::later($applied[$key][1] ?? null, $createdAt)];
             }
         }
 
-        return array_values(array_diff_key($applied, $negated));
+        $inEffect = array_filter(
+            $applied,
+            fn (array $label, string $key): bool => !array_key_exists($key, $negated)
+                || ($label[1] !== null && $negated[$key] !== null && $label[1] > $negated[$key]),
+            ARRAY_FILTER_USE_BOTH
+        );
+
+        return array_values(array_column($inEffect, 0));
+    }
+
+    private static function later(?DateTimeImmutable $one, ?DateTimeImmutable $other): ?DateTimeImmutable
+    {
+        return $one === null || ($other !== null && $other > $one) ? $other : $one;
     }
 
     /**
