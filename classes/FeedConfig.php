@@ -56,8 +56,6 @@ final class FeedConfig
      * same posts share a key, and changing any setting that alters the result
      * changes the key, so a settings change never serves stale content. The
      * cache lifetime is left out on purpose, as it does not alter the content.
-     * So is the local-only flag for every source but a hashtag, the only one
-     * it applies to.
      */
     public function cacheKey(): string
     {
@@ -69,7 +67,7 @@ final class FeedConfig
             $this->postCount,
             $this->excludeReplies,
             $this->excludeReposts,
-            // Only a hashtag timeline uses the flag
+            // Only a hashtag timeline uses the local-only flag, so other sources leave it out
             $this->source === self::SOURCE_HASHTAG ? $this->localOnly : null,
         ], JSON_THROW_ON_ERROR);
 

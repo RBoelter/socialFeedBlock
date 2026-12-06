@@ -51,9 +51,10 @@ final class Payload
     /**
      * A date and time in any format PHP understands, null when absent, empty,
      * unparsable or outside the years 1 to 9999. PHP reads an empty text as
-     * "now", which would make an undated post look new. A post is cached with its date
-     * as an ISO 8601 text, which has room for four digits of the year only, so
-     * a post from a later or negative year could be cached but not read back.
+     * "now", which would make an undated post look new. A post is cached with
+     * its date as an ISO 8601 text, which has room for four digits of the year
+     * only, so a post from a later or negative year could be cached but not
+     * read back.
      */
     public static function date(mixed $data, string ...$path): ?DateTimeImmutable
     {
