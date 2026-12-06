@@ -73,26 +73,39 @@ final class MastodonProvider implements FeedProvider
     private function accountStatuses(string $base, FeedConfig $config, int $limit): array
     {
         $key = self::ACCOUNT_ID_KEY . sha1($config->instance . '/' . strtolower($config->target));
-        $cachedId = $this->cache->get($key);
-        if (is_string($cachedId) && ctype_digit($cachedId)) {
-            $id = $cachedId;
-        } else {
-            $id = $this->lookUpAccountId($base, $config);
-            $this->cache->put($key, $id, self::ACCOUNT_ID_LIFETIME_SECONDS);
-        }
 
         try {
-            return $this->api->getJson($base . '/accounts/' . $id . '/statuses', [
+            return $this->api->getJson($base . '/accounts/' . $this->accountId($base, $config, $key) . '/statuses', [
                 'limit' => $limit,
                 'exclude_replies' => $config->excludeReplies ? 'true' : 'false',
                 'exclude_reblogs' => $config->excludeReposts ? 'true' : 'false',
             ]);
         } catch (FeedException $exception) {
             // The account may be gone or have a new id: look it up again next time
-            $this->cache->forget($key);
+            if ($exception->getError() === FeedError::NotFound) {
+                $this->cache->forget($key);
+            }
 
             throw $exception;
         }
+    }
+
+    /**
+     * The account's id from the cache, or looked up and cached.
+     *
+     * @throws FeedException
+     */
+    private function accountId(string $base, FeedConfig $config, string $key): string
+    {
+        $cachedId = $this->cache->get($key);
+        if (is_string($cachedId) && ctype_digit($cachedId)) {
+            return $cachedId;
+        }
+
+        $id = $this->lookUpAccountId($base, $config);
+        $this->cache->put($key, $id, self::ACCOUNT_ID_LIFETIME_SECONDS);
+
+        return $id;
     }
 
     /** @throws FeedException */

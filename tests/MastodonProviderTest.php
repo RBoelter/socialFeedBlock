@@ -388,4 +388,23 @@ final class MastodonProviderTest extends TestCase
             ->fetch($this->account());
         self::assertStringContainsString('/accounts/lookup', $this->requestUri(0), 'the account is looked up again');
     }
+
+    #[Test]
+    public function aPassingFailureKeepsTheCachedAccountId(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        try {
+            $this->provider([new Response(503, [], '{"error":"busy"}')], $cache)->fetch($this->account());
+            self::fail('a FeedException was expected');
+        } catch (FeedException $exception) {
+            self::assertSame(FeedError::ServerError, $exception->getError());
+        }
+
+        $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($this->account());
+        self::assertCount(1, $this->history, 'no new lookup while the server is struggling');
+        self::assertStringContainsString('/accounts/109/statuses', $this->requestUri(0));
+    }
 }
