@@ -8,12 +8,13 @@ use Closure;
 use Illuminate\Contracts\Cache\Repository;
 use InvalidArgumentException;
 use LogicException;
+use Throwable;
 use TypeError;
 
 /**
  * Gets the posts for a configuration, and makes sure that a slow or failing
- * social network never breaks a journal page and slows down as few page
- * views as possible.
+ * social network never breaks a journal page and delays at most the one page
+ * view that refreshes the feed.
  *
  * - A fetched feed is cached for the configured time.
  * - A second copy is kept much longer. While the feed is being fetched again,
@@ -32,7 +33,9 @@ final class FeedService
     /**
      * How long one request may refresh a feed before another one may start:
      * longer than the slowest refresh, two requests in a row (Mastodon's
-     * account lookup and its posts) that both run into the time limits.
+     * account lookup and its posts) that both run into the time limits. With
+     * cURL a request ends after ApiClient::TIMEOUT_SECONDS, so a refresh
+     * really takes at most ten seconds; the rest is a margin.
      */
     public const REFRESH_LOCK_SECONDS = 2 * (ApiClient::CONNECT_TIMEOUT_SECONDS + ApiClient::TIMEOUT_SECONDS);
 
@@ -52,33 +55,42 @@ final class FeedService
     }
 
     /**
-     * The posts to show. Never throws for a feed problem: when there is
-     * nothing usable, the result is an empty list.
+     * The posts to show. Whatever goes wrong while fetching, the result is
+     * the last good copy or an empty list.
+     *
+     * @throws LogicException when the network has no provider, a programming error
      *
      * @return list<Post>
      */
     public function getPosts(FeedConfig $config): array
     {
+        $this->provider($config);
         $key = $config->cacheKey();
+        $lockKey = $key . self::LOCK_SUFFIX;
 
         $fresh = $this->read($key);
         if ($fresh !== null) {
             return $fresh;
         }
 
-        if ($this->cache->has($key . self::FAILED_SUFFIX) || !$this->lock($key . self::LOCK_SUFFIX)) {
+        $token = $this->cache->has($key . self::FAILED_SUFFIX) ? null : $this->lock($lockKey);
+        if ($token === null) {
             return $this->read($key . self::STALE_SUFFIX) ?? [];
         }
 
         try {
-            return $this->refresh($config);
-        } catch (FeedException $exception) {
-            ($this->report)("socialFeedBlock: {$config->network} feed failed - " . $exception->getMessage());
+            // Another request may have finished its refresh between the first read and the lock
+            return $this->read($key) ?? $this->refresh($config);
+        } catch (Throwable $exception) {
+            // Whatever went wrong, from the network or from unexpected data, the page gets
+            // the last good copy and the network is left alone for a while
+            $reason = $exception instanceof FeedException ? $exception->getMessage() : $exception::class . ': ' . $exception->getMessage();
+            ($this->report)("socialFeedBlock: {$config->network} feed failed - {$reason}");
             $this->cache->put($key . self::FAILED_SUFFIX, true, self::FAILURE_BACKOFF_SECONDS);
 
             return $this->read($key . self::STALE_SUFFIX) ?? [];
         } finally {
-            $this->cache->forget($key . self::LOCK_SUFFIX);
+            $this->unlock($lockKey, $token);
         }
     }
 
@@ -91,10 +103,7 @@ final class FeedService
      */
     public function refresh(FeedConfig $config): array
     {
-        $provider = $this->providers[$config->network]
-            ?? throw new LogicException("No provider for the network '{$config->network}'");
-
-        $posts = $provider->fetch($config);
+        $posts = $this->provider($config)->fetch($config);
 
         $key = $config->cacheKey();
         $data = array_map(static fn (Post $post): array => $post->toArray(), $posts);
@@ -105,16 +114,42 @@ final class FeedService
         return $posts;
     }
 
-    /**
-     * Takes the refresh lock of a feed. A refresh that dies before it lets go
-     * (fatal error, killed worker) leaves the lock behind until it expires.
-     * The opcache store's add() still refuses an expired entry until get() has
-     * read and removed it, so the lock is read first.
-     */
-    private function lock(string $lockKey): bool
+    /** @throws LogicException when the network has no provider, a programming error */
+    private function provider(FeedConfig $config): FeedProvider
     {
-        return $this->cache->get($lockKey) === null
-            && $this->cache->add($lockKey, true, self::REFRESH_LOCK_SECONDS);
+        return $this->providers[$config->network]
+            ?? throw new LogicException("No provider for the network '{$config->network}'");
+    }
+
+    /**
+     * Takes the refresh lock of a feed.
+     *
+     * - A refresh that dies before it lets go (fatal error, killed worker)
+     *   leaves the lock behind until it expires. The opcache store's add()
+     *   still refuses an expired entry until get() has read and removed it, so
+     *   the lock is read first.
+     * - add() of the file store, OJS 3.5's default, is atomic. The opcache
+     *   store checks and writes in two steps, so there two requests can, rarely,
+     *   both get the lock.
+     *
+     * @return ?string a token that identifies this holder, null when the lock is taken
+     */
+    private function lock(string $lockKey): ?string
+    {
+        if ($this->cache->get($lockKey) !== null) {
+            return null;
+        }
+        $token = bin2hex(random_bytes(8));
+
+        return $this->cache->add($lockKey, $token, self::REFRESH_LOCK_SECONDS) ? $token : null;
+    }
+
+    /** A refresh that outlived its lock must not release the lock another request has taken since. */
+    private function unlock(string $lockKey, string $token): void
+    {
+        if ($this->cache->get($lockKey) === $token) {
+            $this->cache->forget($lockKey);
+        }
     }
 
     /**
