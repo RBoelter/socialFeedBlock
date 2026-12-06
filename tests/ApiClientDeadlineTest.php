@@ -10,6 +10,7 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -57,7 +58,9 @@ final class ApiClientDeadlineTest extends TestCase
         self::assertSame(FeedError::Unreachable, $failure->getError());
     }
 
+    /** Without cURL, trickling headers are not limited as a whole; the README says so. */
     #[Test]
+    #[RequiresPhpExtension('curl')]
     public function headersThatTrickleInEndAtTheTimeLimit(): void
     {
         [$failure, $seconds] = $this->request('trickle-headers');

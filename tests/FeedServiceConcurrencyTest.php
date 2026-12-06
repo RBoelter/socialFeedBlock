@@ -68,11 +68,17 @@ final class FeedServiceConcurrencyTest extends TestCase
             touch($this->directory . '/go');
         }
 
-        $results = [];
+        // Every reader is waited for before anything is asserted, so none outlives the test
+        $reports = [];
         foreach ($processes as $i => $process) {
-            $output = stream_get_contents($outputs[$i][1]);
-            $errors = stream_get_contents($outputs[$i][2]);
+            $reports[] = [stream_get_contents($outputs[$i][1]), stream_get_contents($outputs[$i][2])];
+            fclose($outputs[$i][1]);
+            fclose($outputs[$i][2]);
             proc_close($process);
+        }
+
+        $results = [];
+        foreach ($reports as $i => [$output, $errors]) {
             $result = json_decode((string) $output, true);
             self::assertIsArray($result, "reader {$i} failed: {$output} {$errors}");
             $results[] = $result;
