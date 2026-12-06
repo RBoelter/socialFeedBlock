@@ -74,9 +74,9 @@ final class FeedService
             return $fresh;
         }
 
-        $token = $this->cache->has($key . self::FAILED_SUFFIX) ? null : $this->lock($lockKey);
+        $token = $this->backingOff($key) ? null : $this->lock($lockKey);
         if ($token === null) {
-            return $this->read($key . self::STALE_SUFFIX) ?? [];
+            return $this->stale($key);
         }
 
         try {
@@ -85,8 +85,8 @@ final class FeedService
             if ($fresh !== null) {
                 return $fresh;
             }
-            if ($this->cache->has($key . self::FAILED_SUFFIX)) {
-                return $this->read($key . self::STALE_SUFFIX) ?? [];
+            if ($this->backingOff($key)) {
+                return $this->stale($key);
             }
 
             return $this->refresh($config);
@@ -97,7 +97,7 @@ final class FeedService
             ($this->report)("socialFeedBlock: {$config->network} feed failed - {$reason}");
             $this->cache->put($key . self::FAILED_SUFFIX, true, self::FAILURE_BACKOFF_SECONDS);
 
-            return $this->read($key . self::STALE_SUFFIX) ?? [];
+            return $this->stale($key);
         } finally {
             $this->unlock($lockKey, $token);
         }
@@ -121,6 +121,18 @@ final class FeedService
         $this->cache->forget($key . self::FAILED_SUFFIX);
 
         return $posts;
+    }
+
+    /** Whether a failed refresh of the feed keeps the network alone for the moment. */
+    private function backingOff(string $key): bool
+    {
+        return $this->cache->has($key . self::FAILED_SUFFIX);
+    }
+
+    /** @return list<Post> the last good copy, empty when there is none */
+    private function stale(string $key): array
+    {
+        return $this->read($key . self::STALE_SUFFIX) ?? [];
     }
 
     /** @throws LogicException when the network has no provider, a programming error */
