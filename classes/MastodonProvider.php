@@ -31,6 +31,12 @@ final class MastodonProvider implements FeedProvider
     private const ACCOUNT_ID_KEY = 'socialFeedBlock:mastodonAccountId:';
 
     /**
+     * Mastodon's ids are 64-bit numbers; a longer one would be cached for a
+     * day and sent in every request.
+     */
+    public const MAX_ACCOUNT_ID_DIGITS = 20;
+
+    /**
      * 64 KiB of HTML per post. A Mastodon post is limited to 500 characters by
      * default, a few thousand on some servers, so its HTML stays far below this.
      * Sanitising takes about 150 times the memory of the text: a hostile server
@@ -118,15 +124,10 @@ final class MastodonProvider implements FeedProvider
         return $id;
     }
 
-    /**
-     * Mastodon's ids are 64-bit numbers, at most 20 digits; a longer one would
-     * be cached for a day and sent in every request.
-     *
-     * @phpstan-assert-if-true string $id
-     */
+    /** @phpstan-assert-if-true string $id */
     private static function isAccountId(mixed $id): bool
     {
-        return is_string($id) && ctype_digit($id) && strlen($id) <= 20;
+        return is_string($id) && ctype_digit($id) && strlen($id) <= self::MAX_ACCOUNT_ID_DIGITS;
     }
 
     /** @throws FeedException */
@@ -169,7 +170,11 @@ final class MastodonProvider implements FeedProvider
         $createdAt = Payload::date($original, 'created_at');
         $author = Payload::get($original, 'account');
         $content = Payload::string($original, 'content') ?? '';
-        if ($url === null || $createdAt === null || !is_array($author) || strlen($content) > self::MAX_CONTENT_BYTES) {
+        if ($url === null || $createdAt === null || !is_array($author)) {
+            return null;
+        }
+        // Skipped before it is sanitised, see MAX_CONTENT_BYTES
+        if (strlen($content) > self::MAX_CONTENT_BYTES) {
             return null;
         }
 
@@ -257,11 +262,12 @@ final class MastodonProvider implements FeedProvider
 
     /**
      * One pass over the text, however many codes there are: a hostile server
-     * could send thousands, and replacing them one by one took seconds. Every
-     * colon may start a code, also the one that ends the text before it, as in
-     * "10:30:code:". The colons are looked at one match at a time, as a list
-     * of every one of them in a warning or name of most of a response took
-     * more memory than PHP usually allows.
+     * could send thousands, and replacing them one by one took seconds.
+     * Candidates may overlap, as a colon that closes one can open the next, as
+     * in "10:30:code:"; one that overlaps a code just removed is skipped. They
+     * are found one match at a time: a list of all of them, in a warning or
+     * name as long as most of a response, took more memory than PHP allows by
+     * default.
      *
      * @param array<string, true> $emojiCodes
      */

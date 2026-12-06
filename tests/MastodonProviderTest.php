@@ -466,7 +466,7 @@ final class MastodonProviderTest extends TestCase
     {
         return [
             'not a number' => ['../../admin'],
-            'longer than any 64-bit number' => [str_repeat('9', 21)],
+            'longer than any 64-bit number' => [str_repeat('9', MastodonProvider::MAX_ACCOUNT_ID_DIGITS + 1)],
         ];
     }
 
@@ -500,7 +500,7 @@ final class MastodonProviderTest extends TestCase
     #[Test]
     public function aLookedUpAccountIdLongerThanAny64BitNumberIsRefused(): void
     {
-        $provider = $this->provider([new Response(200, [], '{"id":"' . str_repeat('9', 21) . '"}')]);
+        $provider = $this->provider([new Response(200, [], '{"id":"' . str_repeat('9', MastodonProvider::MAX_ACCOUNT_ID_DIGITS + 1) . '"}')]);
 
         try {
             $provider->fetch($this->account());
