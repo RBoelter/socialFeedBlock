@@ -16,7 +16,7 @@
                         {if $post.contentWarning || $post.sensitive}
                             <p class="socialFeed_warning">
                                 {if $post.contentWarning}{$post.contentWarning|escape}{else}{translate key="plugins.blocks.socialFeed.sensitive"}{/if}
-                                <a href="{$post.url|escape}" target="_blank" rel="nofollow noopener noreferrer">{translate key="plugins.blocks.socialFeed.showPost"}</a>
+                                <a href="{$post.url|escape}" target="_blank" rel="nofollow noopener noreferrer">{translate key="plugins.blocks.socialFeed.viewOriginal"}</a>
                             </p>
                         {/if}
                         {if $post.html}

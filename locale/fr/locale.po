@@ -52,7 +52,7 @@ msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
 msgstr "Pour un hashtag, n'afficher que les messages des comptes de ce serveur (recommandé)"
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
-msgstr "Avec un hashtag, d'autres personnes décident de ce qui apparaît dans votre barre latérale : toute personne qui l'utilise. Sans la restriction à ce serveur, cela inclut des comptes de n'importe quel serveur du fédivers."
+msgstr "Avec un hashtag, toute personne qui l'utilise décide de ce qui apparaît dans votre barre latérale. Sans la restriction à ce serveur, cela inclut des comptes de n'importe quel serveur du fédivers."
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
 msgstr "Avec un flux personnalisé, son opérateur décide de ce qui apparaît dans votre barre latérale."
@@ -144,8 +144,8 @@ msgstr "Reposté par {$name}"
 msgid "plugins.blocks.socialFeed.sensitive"
 msgstr "Ce message peut contenir du contenu sensible."
 
-msgid "plugins.blocks.socialFeed.showPost"
-msgstr "Voir le message"
+msgid "plugins.blocks.socialFeed.viewOriginal"
+msgstr "Voir l'original"
 
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "Ce message contient des images ou une vidéo. Voir l'original."

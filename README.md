@@ -12,7 +12,7 @@ Your **server** fetches the posts, caches them and renders plain HTML. Your visi
 - no cookie is set,
 - no visitor address reaches the social network.
 
-The block is also safe to leave on. When the posts are due for a refresh, one page view fetches them and waits for the network, at most ten seconds; every other page view meanwhile shows the last posts at once. When the network cannot be reached, the last posts stay on display and the network is left alone for a few minutes.
+The block is also safe to leave on. When the posts are due for a refresh, one page view fetches them and waits for the network, at most ten seconds; every other page view meanwhile shows the last posts at once, or no block the very first time. When the network cannot be reached, the last posts stay on display and the network is left alone for a few minutes.
 
 ## Requirements
 
@@ -39,7 +39,7 @@ Install the plugin from the plugin gallery (`Settings > Website > Plugins > Plug
 | Mastodon server | The host name of the server, for example `mastodon.social`. No `https://`. |
 | Mastodon: show | The posts of an account, or public posts with a hashtag. |
 | Account or hashtag | An account name on that server without the server part, for example `PublicKnowledgeProject`, or a hashtag without `#`. |
-| For a hashtag, only posts of accounts on this server | On by default. Switched off, the block shows the hashtag's posts from every server the Mastodon server knows, so anyone in the fediverse can put text and links into your sidebar. |
+| For a hashtag, show only posts of accounts on this server | On by default, and recommended. Switched off, the block shows the hashtag's posts from every server the Mastodon server knows, so anyone in the fediverse can put text and links into your sidebar. |
 | Bluesky: show | The posts of an account, or a custom feed. |
 | Account or feed | For an account, its handle (`pkp.sfu.ca`) or DID. For a custom feed, the feed's `at://` address, which contains the DID of its creator. |
 | Number of posts | 1 to 20, default 5. |

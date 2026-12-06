@@ -52,7 +52,7 @@ msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
 msgstr "Con una etiqueta, mostrar solo publicaciones de cuentas de este servidor (recomendado)"
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
-msgstr "Con una etiqueta, otras personas deciden lo que aparece en su barra lateral: cualquiera que la use. Sin la restricción a este servidor, eso incluye cuentas de cualquier servidor del fediverso."
+msgstr "Con una etiqueta, cualquiera que la use decide lo que aparece en su barra lateral. Sin la restricción a este servidor, eso incluye cuentas de cualquier servidor del fediverso."
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
 msgstr "Con un feed personalizado, su operador decide lo que aparece en su barra lateral."
@@ -144,8 +144,8 @@ msgstr "Repost de {$name}"
 msgid "plugins.blocks.socialFeed.sensitive"
 msgstr "Esta publicación puede contener contenido sensible."
 
-msgid "plugins.blocks.socialFeed.showPost"
-msgstr "Ver la publicación"
+msgid "plugins.blocks.socialFeed.viewOriginal"
+msgstr "Ver el original"
 
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "Esta publicación contiene imágenes o vídeo. Ver el original."

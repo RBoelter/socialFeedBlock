@@ -52,7 +52,7 @@ msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
 msgstr "For a hashtag, show only posts of accounts on this server (recommended)"
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
-msgstr "With a hashtag, other people decide what appears in your sidebar: anyone who uses it. Without the restriction to this server, that includes accounts on any server in the fediverse."
+msgstr "With a hashtag, anyone who uses it decides what appears in your sidebar. Without the restriction to this server, that includes accounts on any server in the fediverse."
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
 msgstr "With a custom feed, its operator decides what appears in your sidebar."
@@ -144,8 +144,8 @@ msgstr "Reposted by {$name}"
 msgid "plugins.blocks.socialFeed.sensitive"
 msgstr "This post may contain sensitive content."
 
-msgid "plugins.blocks.socialFeed.showPost"
-msgstr "Show the post"
+msgid "plugins.blocks.socialFeed.viewOriginal"
+msgstr "View the original"
 
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "This post contains images or video. View the original."

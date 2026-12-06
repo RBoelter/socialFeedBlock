@@ -52,7 +52,7 @@ msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
 msgstr "Bei einem Hashtag nur Beiträge von Konten dieses Servers zeigen (empfohlen)"
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
-msgstr "Bei einem Hashtag bestimmen andere, was in Ihrer Seitenleiste erscheint: alle, die ihn verwenden. Ohne die Beschränkung auf diesen Server gehören dazu Konten auf jedem Server im Fediverse."
+msgstr "Bei einem Hashtag bestimmt jede Person, die ihn verwendet, was in Ihrer Seitenleiste erscheint. Ohne die Beschränkung auf diesen Server gehören dazu Konten auf jedem Server im Fediverse."
 
 msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
 msgstr "Bei einem eigenen Feed bestimmt dessen Betreiber, was in Ihrer Seitenleiste erscheint."
@@ -144,8 +144,8 @@ msgstr "Repost von {$name}"
 msgid "plugins.blocks.socialFeed.sensitive"
 msgstr "Dieser Beitrag kann sensible Inhalte enthalten."
 
-msgid "plugins.blocks.socialFeed.showPost"
-msgstr "Beitrag ansehen"
+msgid "plugins.blocks.socialFeed.viewOriginal"
+msgstr "Zum Original"
 
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "Dieser Beitrag enthält Bilder oder Videos. Zum Original."

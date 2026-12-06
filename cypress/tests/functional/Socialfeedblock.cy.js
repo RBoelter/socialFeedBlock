@@ -289,7 +289,7 @@ describe('Social Feed Block plugin tests', function () {
         openBlockSettings();
         cy.get(form + ' select[name="network"]').select('mastodon');
         cy.get(form + ' input[name="mastodonLocalOnly"]').should('be.checked');
-        cy.get(form).should('contain.text', 'other people decide what appears in your sidebar');
+        cy.get(form).should('contain.text', 'anyone who uses it decides what appears in your sidebar');
 
         useMastodon('mastodon.social', 'mastodon', {source: 'hashtag'});
 
