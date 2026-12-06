@@ -6,20 +6,20 @@
             <ul class="socialFeed_posts">
                 {foreach from=$socialFeedPosts item=post}
                     <li class="socialFeed_post">
-                        {if $post.repostedBy}
+                        {if $post.repostedBy !== null}
                             <p class="socialFeed_repost">{translate key="plugins.blocks.socialFeed.repostedBy" name=$post.repostedBy|escape}</p>
                         {/if}
                         <p class="socialFeed_author">
                             <strong class="socialFeed_name">{$post.authorName|escape}</strong>
                             <span class="socialFeed_handle">{$post.authorHandle|escape}</span>
                         </p>
-                        {if $post.contentWarning || $post.sensitive}
+                        {if $post.contentWarning !== null || $post.sensitive}
                             <p class="socialFeed_warning">
-                                {if $post.contentWarning}{$post.contentWarning|escape}{else}{translate key="plugins.blocks.socialFeed.sensitive"}{/if}
+                                {if $post.contentWarning !== null}{$post.contentWarning|escape}{else}{translate key="plugins.blocks.socialFeed.sensitive"}{/if}
                                 <a href="{$post.url|escape}" target="_blank" rel="nofollow noopener noreferrer">{translate key="plugins.blocks.socialFeed.viewOriginal"}</a>
                             </p>
                         {/if}
-                        {if $post.html}
+                        {if $post.html !== ''}
                             <div class="socialFeed_body">{$post.html}</div>
                         {/if}
                         {if $post.hasMedia}
