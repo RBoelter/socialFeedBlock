@@ -17,7 +17,11 @@ final class FeedServiceConcurrencyTest extends TestCase
 {
     private const READERS = 6;
 
-    /** Far below the two seconds the fetching page view needs. */
+    /**
+     * A page view that does not fetch returns at once. One second leaves room
+     * for a slow machine and is still far below the three seconds the fetch
+     * takes, which every reader has to start within.
+     */
     private const MAX_WAIT_SECONDS = 1.0;
 
     private string $directory;
@@ -45,18 +49,24 @@ final class FeedServiceConcurrencyTest extends TestCase
     {
         $processes = [];
         $outputs = [];
-        for ($i = 0; $i < self::READERS; $i++) {
-            $command = [PHP_BINARY, __DIR__ . '/support/concurrent-reader.php', $this->directory, (string) $i];
-            $processes[] = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            $outputs[] = $pipes;
-        }
+        try {
+            for ($i = 0; $i < self::READERS; $i++) {
+                $command = [PHP_BINARY, __DIR__ . '/support/concurrent-reader.php', $this->directory, (string) $i];
+                $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+                self::assertIsResource($process, "reader {$i} could not be started");
+                $processes[] = $process;
+                $outputs[] = $pipes;
+            }
 
-        // All readers start at the same moment, however long each took to boot
-        $deadline = microtime(true) + 30;
-        while (count(glob($this->directory . '/ready-*')) < self::READERS && microtime(true) < $deadline) {
-            usleep(1000);
+            // All readers start at the same moment, however long each took to boot
+            $deadline = microtime(true) + 30;
+            while (count(glob($this->directory . '/ready-*') ?: []) < self::READERS && microtime(true) < $deadline) {
+                usleep(1000);
+            }
+        } finally {
+            // Also when starting failed, so the readers already running end
+            touch($this->directory . '/go');
         }
-        touch($this->directory . '/go');
 
         $results = [];
         foreach ($processes as $i => $process) {

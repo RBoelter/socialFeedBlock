@@ -4,8 +4,8 @@
  * One page view in FeedServiceConcurrencyTest, run as its own process. Once
  * it is ready it creates <directory>/ready-<n> and waits for <directory>/go,
  * then asks a FeedService for the posts. The service shares a file cache with
- * the other processes; its provider takes two seconds and notes every call in
- * <directory>/calls.
+ * the other processes; its provider takes three seconds and notes every call
+ * in <directory>/calls. A reader that gets no go within a minute gives up.
  *
  * Arguments: <directory> <n>
  * Prints: {"posts": <number of posts>, "seconds": <time getPosts took>}
@@ -33,7 +33,7 @@ $provider = new class ($directory . '/calls') implements FeedProvider {
     public function fetch(FeedConfig $config): array
     {
         file_put_contents($this->counterFile, 'x', FILE_APPEND | LOCK_EX);
-        sleep(2);
+        sleep(3);
 
         return [FakeProvider::post('fetched')];
     }
@@ -48,7 +48,11 @@ $service = new FeedService(
 $config = new FeedConfig('mastodon', 'account', 'examplejournal', 'mastodon.example', 5, false, false, 15);
 
 touch($directory . '/ready-' . $number);
+$giveUp = microtime(true) + 60;
 while (!file_exists($directory . '/go')) {
+    if (microtime(true) > $giveUp) {
+        exit(2);
+    }
     usleep(1000);
     clearstatcache();
 }
