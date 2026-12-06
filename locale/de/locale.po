@@ -48,6 +48,15 @@ msgstr "Konto oder Hashtag"
 msgid "plugins.blocks.socialFeed.settings.mastodonHandle.desc"
 msgstr "Ein Kontoname auf diesem Server ohne Serverteil (zum Beispiel PublicKnowledgeProject) oder ein Hashtag ohne #."
 
+msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
+msgstr "Bei einem Hashtag nur Beiträge von Konten dieses Servers zeigen (empfohlen)"
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
+msgstr "Bei einem Hashtag bestimmen andere, was in Ihrer Seitenleiste erscheint: alle, die ihn verwenden. Ohne die Beschränkung auf diesen Server gehören dazu Konten auf jedem Server im Fediverse."
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
+msgstr "Bei einem eigenen Feed bestimmt dessen Betreiber, was in Ihrer Seitenleiste erscheint."
+
 msgid "plugins.blocks.socialFeed.settings.blueskySource"
 msgstr "Anzeigen"
 

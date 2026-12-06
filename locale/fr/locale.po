@@ -48,6 +48,15 @@ msgstr "Compte ou hashtag"
 msgid "plugins.blocks.socialFeed.settings.mastodonHandle.desc"
 msgstr "Un nom de compte sur ce serveur sans la partie serveur (par exemple PublicKnowledgeProject) ou un hashtag sans #."
 
+msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
+msgstr "Pour un hashtag, n'afficher que les messages des comptes de ce serveur (recommandé)"
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
+msgstr "Avec un hashtag, d'autres personnes décident de ce qui apparaît dans votre barre latérale : toute personne qui l'utilise. Sans la restriction à ce serveur, cela inclut des comptes de n'importe quel serveur du fédivers."
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
+msgstr "Avec un flux personnalisé, son opérateur décide de ce qui apparaît dans votre barre latérale."
+
 msgid "plugins.blocks.socialFeed.settings.blueskySource"
 msgstr "Afficher"
 

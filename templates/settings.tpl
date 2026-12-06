@@ -45,6 +45,10 @@
             {fbvFormSection title="plugins.blocks.socialFeed.settings.mastodonHandle"}
                 {fbvElement type="text" id="mastodonHandle" value=$mastodonHandle label="plugins.blocks.socialFeed.settings.mastodonHandle.desc"}
             {/fbvFormSection}
+            {fbvFormSection list=true}
+                {fbvElement type="checkbox" id="mastodonLocalOnly" name="mastodonLocalOnly" value="1" checked=$mastodonLocalOnly label="plugins.blocks.socialFeed.settings.mastodonLocalOnly"}
+            {/fbvFormSection}
+            <p class="description">{translate key="plugins.blocks.socialFeed.settings.thirdParty.mastodon"}</p>
         </div>
 
         <div class="socialFeedNetworkFields" data-network="bluesky">
@@ -54,6 +58,7 @@
             {fbvFormSection title="plugins.blocks.socialFeed.settings.blueskyActor"}
                 {fbvElement type="text" id="blueskyActor" value=$blueskyActor label="plugins.blocks.socialFeed.settings.blueskyActor.desc"}
             {/fbvFormSection}
+            <p class="description">{translate key="plugins.blocks.socialFeed.settings.thirdParty.bluesky"}</p>
         </div>
 
         {fbvFormSection title="plugins.blocks.socialFeed.settings.postCount"}

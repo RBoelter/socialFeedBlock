@@ -105,7 +105,26 @@ final class MastodonProviderTest extends TestCase
         $provider->fetch($config);
 
         self::assertCount(1, $this->history);
-        self::assertSame('https://mastodon.example/api/v1/timelines/tag/Caf%C3%A9?limit=10', $this->requestUri(0));
+        self::assertSame('https://mastodon.example/api/v1/timelines/tag/Caf%C3%A9?limit=10&local=true', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function aHashtagTimelineIncludesOtherServersOnlyWhenAllowed(): void
+    {
+        $provider = $this->provider([Fixture::response('mastodon-statuses.json')]);
+        $config = new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15, false);
+
+        $provider->fetch($config);
+
+        self::assertSame('https://mastodon.example/api/v1/timelines/tag/openaccess?limit=10', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function theLocalRestrictionIsNotSentForAnAccount(): void
+    {
+        $this->fetchAccount($this->account());
+
+        self::assertStringNotContainsString('local=', $this->requestUri(1));
     }
 
     #[Test]

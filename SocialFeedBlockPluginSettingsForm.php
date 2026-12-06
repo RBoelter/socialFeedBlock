@@ -20,6 +20,7 @@ class SocialFeedBlockPluginSettingsForm extends Form
     private const DEFAULTS = [
         Setting::Network->value => FeedConfig::NETWORK_MASTODON,
         Setting::MastodonSource->value => FeedConfig::SOURCE_ACCOUNT,
+        Setting::MastodonLocalOnly->value => true,
         Setting::BlueskySource->value => FeedConfig::SOURCE_AUTHOR,
         Setting::PostCount->value => FeedConfig::DEFAULT_POSTS,
         Setting::CacheTtl->value => FeedConfig::DEFAULT_CACHE_MINUTES,
@@ -45,6 +46,13 @@ class SocialFeedBlockPluginSettingsForm extends Form
     public function readInputData()
     {
         $this->readUserVars(Setting::names());
+        // An unticked checkbox is not submitted at all; it has to count as "off",
+        // not as "never set", which would switch a setting that defaults to on back on
+        foreach (Setting::cases() as $setting) {
+            if ($setting->type() === 'bool') {
+                $this->setData($setting->value, (bool) $this->getData($setting->value));
+            }
+        }
         parent::readInputData();
     }
 
@@ -143,6 +151,7 @@ class SocialFeedBlockPluginSettingsForm extends Form
             Setting::CacheTtl => $config->cacheMinutes,
             Setting::ExcludeReplies => $config->excludeReplies,
             Setting::ExcludeReposts => $config->excludeReposts,
+            Setting::MastodonLocalOnly => $config->localOnly,
             default => trim((string) $this->getData($setting->value)),
         };
     }

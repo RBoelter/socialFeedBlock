@@ -36,6 +36,7 @@ final class FeedConfig
      * @param string $target the account name or hashtag (Mastodon, without @ or #),
      *                       the handle or DID (Bluesky author) or the at:// address (Bluesky feed)
      * @param ?string $instance the Mastodon server's host name, null for Bluesky
+     * @param bool $localOnly a Mastodon hashtag shows only posts of accounts on that server
      */
     public function __construct(
         public readonly string $network,
@@ -45,7 +46,8 @@ final class FeedConfig
         public readonly int $postCount,
         public readonly bool $excludeReplies,
         public readonly bool $excludeReposts,
-        public readonly int $cacheMinutes
+        public readonly int $cacheMinutes,
+        public readonly bool $localOnly = true
     ) {
     }
 
@@ -65,6 +67,7 @@ final class FeedConfig
             $this->postCount,
             $this->excludeReplies,
             $this->excludeReposts,
+            $this->localOnly,
         ], JSON_THROW_ON_ERROR);
 
         return 'socialFeedBlock:v2:' . sha1($content);

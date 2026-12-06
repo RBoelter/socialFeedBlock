@@ -39,6 +39,7 @@ Install the plugin from the plugin gallery (`Settings > Website > Plugins > Plug
 | Mastodon server | The host name of the server, for example `mastodon.social`. No `https://`. |
 | Mastodon: show | The posts of an account, or public posts with a hashtag. |
 | Account or hashtag | An account name on that server without the server part, for example `PublicKnowledgeProject`, or a hashtag without `#`. |
+| For a hashtag, only posts of accounts on this server | On by default. Switched off, the block shows the hashtag's posts from every server the Mastodon server knows, so anyone in the fediverse can put text and links into your sidebar. |
 | Bluesky: show | The posts of an account, or a custom feed. |
 | Account or feed | For an account, its handle (`pkp.sfu.ca`) or DID. For a custom feed, the feed's `at://` address, which contains the DID of its creator. |
 | Number of posts | 1 to 20, default 5. |
@@ -58,7 +59,7 @@ Respected: the text of a Mastodon post behind a content warning is not shown, on
 - **Mastodon servers can switch off public access** to their posts. The settings then report "The server does not allow public access to its posts". Use another server's account or ask the operator.
 - **Bluesky has no hashtag source here:** its public API refuses searches without a login.
 - Mastodon allows 300 requests per five minutes per address. With the default refresh interval that is far from being reached.
-- The block shows what other people posted. Prefer your journal's own account over a hashtag, and keep an eye on it.
+- The block shows what other people posted. With a Mastodon hashtag, anyone who uses it decides what appears: by default only accounts on the server you entered, the whole fediverse if you switch that off. With a Bluesky custom feed, the operator of the feed decides. Prefer your journal's own account, and keep an eye on the block.
 - Your server contacts the social network, and the request comes from your server's address. Take that into account in your privacy notice if you describe which services your site talks to.
 - Your server also contacts the Mastodon host that is entered in the settings, which only administrators and journal managers can change. The plugin accepts only a host name there (no IP address, `localhost`, path or port), always connects with HTTPS on the standard port and follows no redirects. It does not check which address the name resolves to, so a name that points into your own network is contacted like any other. Do not give the settings to people you do not trust.
 

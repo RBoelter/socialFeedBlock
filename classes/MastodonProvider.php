@@ -43,7 +43,7 @@ final class MastodonProvider implements FeedProvider
         $limit = min(self::MAX_LIMIT, $config->postCount * self::OVERFETCH_FACTOR);
 
         $statuses = $config->source === FeedConfig::SOURCE_HASHTAG
-            ? $this->api->getJson($base . '/timelines/tag/' . rawurlencode($config->target), ['limit' => $limit])
+            ? $this->api->getJson($base . '/timelines/tag/' . rawurlencode($config->target), $this->hashtagQuery($config, $limit))
             : $this->accountStatuses($base, $config, $limit);
 
         return PostList::collect(
@@ -51,6 +51,18 @@ final class MastodonProvider implements FeedProvider
             fn (mixed $status): ?Post => is_array($status) && $this->isWanted($status, $config) ? $this->toPost($status) : null,
             $config->postCount
         );
+    }
+
+    /**
+     * Without "local", a hashtag timeline also lists posts from every other
+     * server this one knows: anyone in the fediverse could put text and links
+     * into the journal's sidebar.
+     *
+     * @return array<string, string|int>
+     */
+    private function hashtagQuery(FeedConfig $config, int $limit): array
+    {
+        return $config->localOnly ? ['limit' => $limit, 'local' => 'true'] : ['limit' => $limit];
     }
 
     /**

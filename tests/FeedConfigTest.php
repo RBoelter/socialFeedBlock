@@ -45,6 +45,7 @@ final class FeedConfigTest extends TestCase
             $this->mastodon(excludeReplies: true)->cacheKey(),
             (new FeedConfig('mastodon', 'account', 'PublicKnowledgeProject', 'other.social', 5, false, false, 15))->cacheKey(),
             (new FeedConfig('mastodon', 'account', 'PublicKnowledgeProject', 'mastodon.social', 5, false, true, 15))->cacheKey(),
+            (new FeedConfig('mastodon', 'account', 'PublicKnowledgeProject', 'mastodon.social', 5, false, false, 15, false))->cacheKey(),
         ];
 
         self::assertCount(count($keys), array_unique($keys));

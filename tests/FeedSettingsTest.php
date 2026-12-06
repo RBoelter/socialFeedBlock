@@ -130,6 +130,24 @@ final class FeedSettingsTest extends TestCase
     }
 
     #[Test]
+    public function onlyLocalHashtagPostsIsOnUnlessSwitchedOff(): void
+    {
+        $hashtag = [
+            'network' => 'mastodon',
+            'mastodonInstance' => 'mastodon.social',
+            'mastodonSource' => 'hashtag',
+            'mastodonHandle' => 'openaccess',
+        ];
+
+        self::assertTrue(FeedSettings::config($hashtag)->localOnly, 'a block saved before the setting existed');
+        self::assertTrue(FeedSettings::config(['mastodonLocalOnly' => null] + $hashtag)->localOnly);
+        self::assertTrue(FeedSettings::config(['mastodonLocalOnly' => true] + $hashtag)->localOnly);
+        self::assertTrue(FeedSettings::config(['mastodonLocalOnly' => '1'] + $hashtag)->localOnly);
+        self::assertFalse(FeedSettings::config(['mastodonLocalOnly' => false] + $hashtag)->localOnly, 'stored as switched off');
+        self::assertFalse(FeedSettings::config(['mastodonLocalOnly' => '0'] + $hashtag)->localOnly);
+    }
+
+    #[Test]
     public function flagsDefaultToFalse(): void
     {
         $config = FeedSettings::config([

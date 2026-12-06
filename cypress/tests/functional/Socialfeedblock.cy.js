@@ -197,8 +197,9 @@ describe('Social Feed Block plugin tests', function () {
 
         // The wording of the error messages differs from the help texts under the fields
         // ("Enter ..." vs "The server's host name ..."), so this does not pass on help texts alone.
-        cy.get(form).should('be.visible')
-            .and('contain.text', 'Enter the server\'s host name')
+        // The form is still there: a successful save would have closed the modal. (Not "be.visible":
+        // the form is taller than the modal, and Cypress then takes it for covered.)
+        cy.get(form).should('contain.text', 'Enter the server\'s host name')
             .and('contain.text', 'Enter an account name without the server part')
             .and('contain.text', 'Enter a whole number from 1 to 20');
         // every invalid field is marked, not only the first one
@@ -257,7 +258,7 @@ describe('Social Feed Block plugin tests', function () {
         cy.get(form + ' select[name="blueskySource"]').select('author');
         cy.get(form + ' input[name="blueskyActor"]').clear().type('pkp.sfu.ca');
         cy.get(form + ' input[name="blockTitle"]').clear().type('On Bluesky');
-        cy.get(form + ' input[name="excludeReplies"]').check();
+        cy.get(form + ' input[name="excludeReplies"]').scrollIntoView().check();
         save();
 
         cy.visit('/');
@@ -281,6 +282,39 @@ describe('Social Feed Block plugin tests', function () {
         cy.get(block + ' .socialFeed_post').should('have.length.greaterThan', 0);
         cy.get(block + ' .socialFeed_more a').should('have.attr', 'href')
             .and('contain', '/feed/whats-hot');
+    });
+
+    it('Shows a Mastodon hashtag only from accounts on the chosen server by default', function () {
+        cy.login('admin', 'admin', 'publicknowledge');
+        openBlockSettings();
+        cy.get(form + ' select[name="network"]').select('mastodon');
+        cy.get(form + ' input[name="mastodonLocalOnly"]').should('be.checked');
+        cy.get(form).should('contain.text', 'other people decide what appears in your sidebar');
+
+        useMastodon('mastodon.social', 'mastodon', {source: 'hashtag'});
+
+        cy.visit('/');
+        cy.get(block + ' .socialFeed_post').should('have.length.greaterThan', 0);
+        // A local account has no server in its name; the block adds the server of the post
+        cy.get(block + ' .socialFeed_handle').each($handle => {
+            expect($handle.text()).to.match(/^@\S+@mastodon\.social$/);
+        });
+        cy.get(block + ' .socialFeed_more a').should('have.attr', 'href', 'https://mastodon.social/tags/mastodon');
+    });
+
+    it('Remembers when the restriction to the chosen server is switched off', function () {
+        // Regression test: an unticked checkbox is not submitted, which must not read as "never set"
+        cy.login('admin', 'admin', 'publicknowledge');
+        openBlockSettings();
+        cy.get(form + ' input[name="mastodonLocalOnly"]').scrollIntoView().uncheck();
+        save();
+        openBlockSettings();
+        cy.get(form + ' input[name="mastodonLocalOnly"]').should('not.be.checked');
+
+        cy.get(form + ' input[name="mastodonLocalOnly"]').scrollIntoView().check();
+        save();
+        openBlockSettings();
+        cy.get(form + ' input[name="mastodonLocalOnly"]').should('be.checked');
     });
 
     it('Keeps the journal page working when the feed cannot be loaded', function () {
