@@ -20,7 +20,11 @@ final class ApiClient
     /** The longest a request may take as a whole, from connecting to the last byte. */
     public const TIMEOUT_SECONDS = 5;
 
-    public const MAX_BODY_BYTES = 2097152;
+    /**
+     * 512 KiB. A full page of posts is about 100 KB, and decoded JSON can take
+     * 60 times the memory of its text: a body this large stays near 30 MB.
+     */
+    public const MAX_BODY_BYTES = 524288;
 
     private const MAX_JSON_DEPTH = 32;
 
