@@ -6,6 +6,8 @@ namespace APP\plugins\blocks\socialFeedBlock\tests;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
 /**
  * Several page views at the same moment, as separate processes sharing the
@@ -14,6 +16,9 @@ use PHPUnit\Framework\TestCase;
 final class FeedServiceConcurrencyTest extends TestCase
 {
     private const READERS = 6;
+
+    /** Far below the two seconds the fetching page view needs. */
+    private const MAX_WAIT_SECONDS = 1.0;
 
     private string $directory;
 
@@ -25,22 +30,33 @@ final class FeedServiceConcurrencyTest extends TestCase
 
     protected function tearDown(): void
     {
-        exec('rm -rf ' . escapeshellarg($this->directory));
+        $files = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->directory, RecursiveDirectoryIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($files as $file) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+        rmdir($this->directory);
     }
 
     #[Test]
     public function onlyOnePageViewFetchesAndTheOthersDoNotWait(): void
     {
-        $counter = $this->directory . '/calls';
-        $startAt = (string) (microtime(true) + 1.5);
-
         $processes = [];
         $outputs = [];
         for ($i = 0; $i < self::READERS; $i++) {
-            $command = [PHP_BINARY, __DIR__ . '/support/concurrent-reader.php', $this->directory . '/cache', $counter, $startAt];
+            $command = [PHP_BINARY, __DIR__ . '/support/concurrent-reader.php', $this->directory, (string) $i];
             $processes[] = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             $outputs[] = $pipes;
         }
+
+        // All readers start at the same moment, however long each took to boot
+        $deadline = microtime(true) + 30;
+        while (count(glob($this->directory . '/ready-*')) < self::READERS && microtime(true) < $deadline) {
+            usleep(1000);
+        }
+        touch($this->directory . '/go');
 
         $results = [];
         foreach ($processes as $i => $process) {
@@ -52,12 +68,12 @@ final class FeedServiceConcurrencyTest extends TestCase
             $results[] = $result;
         }
 
-        self::assertSame(1, strlen((string) file_get_contents($counter)), 'the provider must be asked exactly once');
+        self::assertSame(1, strlen((string) file_get_contents($this->directory . '/calls')), 'the provider must be asked exactly once');
 
         $fetching = array_filter($results, static fn (array $result): bool => $result['posts'] === 1);
         self::assertCount(1, $fetching, 'only the page view that fetched has posts; there is no earlier copy for the others');
         foreach (array_diff_key($results, $fetching) as $result) {
-            self::assertLessThan(0.5, $result['seconds'], 'a page view that does not fetch must not wait for the one that does');
+            self::assertLessThan(self::MAX_WAIT_SECONDS, $result['seconds'], 'a page view that does not fetch must not wait for the one that does');
         }
     }
 }

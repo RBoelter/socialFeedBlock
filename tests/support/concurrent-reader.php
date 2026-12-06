@@ -1,12 +1,13 @@
 <?php
 
 /**
- * One page view in FeedServiceConcurrencyTest, run as its own process: waits
- * until the given start time, then asks a FeedService for the posts. The
- * service shares a file cache with the other processes; its provider takes a
- * second and notes every call in the counter file.
+ * One page view in FeedServiceConcurrencyTest, run as its own process. Once
+ * it is ready it creates <directory>/ready-<n> and waits for <directory>/go,
+ * then asks a FeedService for the posts. The service shares a file cache with
+ * the other processes; its provider takes two seconds and notes every call in
+ * <directory>/calls.
  *
- * Arguments: <cache directory> <counter file> <start time as a float>
+ * Arguments: <directory> <n>
  * Prints: {"posts": <number of posts>, "seconds": <time getPosts took>}
  */
 
@@ -22,9 +23,9 @@ use Illuminate\Filesystem\Filesystem;
 
 require dirname(__DIR__) . '/bootstrap.php';
 
-[, $cacheDirectory, $counterFile, $startAt] = $argv;
+[, $directory, $number] = $argv;
 
-$provider = new class ($counterFile) implements FeedProvider {
+$provider = new class ($directory . '/calls') implements FeedProvider {
     public function __construct(private string $counterFile)
     {
     }
@@ -32,7 +33,7 @@ $provider = new class ($counterFile) implements FeedProvider {
     public function fetch(FeedConfig $config): array
     {
         file_put_contents($this->counterFile, 'x', FILE_APPEND | LOCK_EX);
-        sleep(1);
+        sleep(2);
 
         return [FakeProvider::post('fetched')];
     }
@@ -40,13 +41,17 @@ $provider = new class ($counterFile) implements FeedProvider {
 
 $service = new FeedService(
     ['mastodon' => $provider],
-    new Repository(new FileStore(new Filesystem(), $cacheDirectory)),
+    new Repository(new FileStore(new Filesystem(), $directory . '/cache')),
     static function (string $message): void {
     }
 );
 $config = new FeedConfig('mastodon', 'account', 'examplejournal', 'mastodon.example', 5, false, false, 15);
 
-time_sleep_until((float) $startAt);
+touch($directory . '/ready-' . $number);
+while (!file_exists($directory . '/go')) {
+    usleep(1000);
+    clearstatcache();
+}
 $start = microtime(true);
 $posts = $service->getPosts($config);
 
