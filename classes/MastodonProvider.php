@@ -74,8 +74,10 @@ final class MastodonProvider implements FeedProvider
     {
         $key = self::ACCOUNT_ID_KEY . sha1($config->instance . '/' . strtolower($config->target));
 
+        $id = $this->accountId($base, $config, $key);
+
         try {
-            return $this->api->getJson($base . '/accounts/' . $this->accountId($base, $config, $key) . '/statuses', [
+            return $this->api->getJson($base . '/accounts/' . $id . '/statuses', [
                 'limit' => $limit,
                 'exclude_replies' => $config->excludeReplies ? 'true' : 'false',
                 'exclude_reblogs' => $config->excludeReposts ? 'true' : 'false',
