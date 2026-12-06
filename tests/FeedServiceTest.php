@@ -461,8 +461,8 @@ final class FeedServiceTest extends TestCase
         self::assertSame('the other request', $this->cache->get($this->lockKey()));
     }
 
-    #[Test]
-    public function aRefreshThatFinishedJustBeforeTheLockWasTakenIsNotRepeated(): void
+    /** Runs what another request does at the moment this one is about to take the lock. */
+    private function beforeTheLockIsTaken(Closure $otherRequest): void
     {
         $store = new class () extends ArrayStore {
             public ?Closure $beforeAdd = null;
@@ -477,17 +477,43 @@ final class FeedServiceTest extends TestCase
             }
         };
         $this->useStore($store);
-        $otherProvider = new FakeProvider();
-        $otherProvider->answers = [[FakeProvider::post('from the other request')]];
-        $other = new FeedService(['mastodon' => $otherProvider], $this->cache, static function (string $message): void {
-        });
-        $store->beforeAdd = function () use ($store, $other): void {
-            // another request completes its refresh between this one's cache read and its lock
+        $store->beforeAdd = static function () use ($store, $otherRequest): void {
             $store->beforeAdd = null;
-            $other->refresh($this->config());
+            $otherRequest();
         };
+    }
+
+    /** @param list<list<Post>|Throwable> $answers */
+    private function otherRequest(array $answers): FeedService
+    {
+        $provider = new FakeProvider();
+        $provider->answers = $answers;
+
+        return new FeedService(['mastodon' => $provider], $this->cache, static function (string $message): void {
+        });
+    }
+
+    #[Test]
+    public function aRefreshThatFinishedJustBeforeTheLockWasTakenIsNotRepeated(): void
+    {
+        $this->beforeTheLockIsTaken(function (): void {
+            $this->otherRequest([[FakeProvider::post('from the other request')]])->refresh($this->config());
+        });
 
         self::assertSame(['from the other request'], self::names($this->service->getPosts($this->config())));
         self::assertSame(0, $this->provider->calls, 'the posts the other request just stored are used');
+        self::assertFalse($this->cache->has($this->lockKey()));
+    }
+
+    #[Test]
+    public function aRefreshThatFailedJustBeforeTheLockWasTakenIsNotRepeated(): void
+    {
+        $this->beforeTheLockIsTaken(function (): void {
+            $this->otherRequest([new FeedException(FeedError::Unreachable, 'timed out')])->getPosts($this->config());
+        });
+
+        self::assertSame([], $this->service->getPosts($this->config()));
+        self::assertSame(0, $this->provider->calls, 'the back-off the other request just started is respected');
+        self::assertFalse($this->cache->has($this->lockKey()));
     }
 }

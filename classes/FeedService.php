@@ -80,8 +80,16 @@ final class FeedService
         }
 
         try {
-            // Another request may have finished its refresh between the first read and the lock
-            return $this->read($key) ?? $this->refresh($config);
+            // Another request may have finished its refresh, or failed, between the first read and the lock
+            $fresh = $this->read($key);
+            if ($fresh !== null) {
+                return $fresh;
+            }
+            if ($this->cache->has($key . self::FAILED_SUFFIX)) {
+                return $this->read($key . self::STALE_SUFFIX) ?? [];
+            }
+
+            return $this->refresh($config);
         } catch (Throwable $exception) {
             // Whatever went wrong, from the network or from unexpected data, the page gets
             // the last good copy and the network is left alone for a while
