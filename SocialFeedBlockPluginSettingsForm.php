@@ -152,8 +152,16 @@ class SocialFeedBlockPluginSettingsForm extends Form
             Setting::ExcludeReplies => $config->excludeReplies,
             Setting::ExcludeReposts => $config->excludeReposts,
             Setting::MastodonLocalOnly => $config->localOnly,
-            default => trim((string) $this->getData($setting->value)),
+            default => $this->text($setting),
         };
+    }
+
+    /** A text as typed; anything else, such as a list posted by hand, as empty. */
+    private function text(Setting $setting): string
+    {
+        $value = $this->getData($setting->value);
+
+        return is_scalar($value) ? trim((string) $value) : '';
     }
 
     /** @return array{0: int, 1: string} the notification type and its text */

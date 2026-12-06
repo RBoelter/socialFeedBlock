@@ -241,6 +241,33 @@ describe('Social Feed Block plugin tests', function () {
         cy.get(block + ' .socialFeed_more a').should('have.attr', 'href').and('contain', 'mastodon.social');
     });
 
+    it('Stores a text field posted as a list as empty, not as "Array"', function () {
+        cy.login('admin', 'admin', 'publicknowledge');
+        openBlockSettings();
+        cy.get(form).then($form => {
+            const body = new URLSearchParams({
+                csrfToken: $form.find('input[name="csrfToken"]').val(),
+                network: 'mastodon',
+                mastodonSource: 'account',
+                mastodonInstance: 'mastodon.social',
+                mastodonHandle: 'PublicKnowledgeProject',
+                postCount: '3',
+                cacheTtl: '15',
+                mastodonLocalOnly: '1',
+            });
+            body.append('blockTitle[]', 'x');
+            cy.request({
+                method: 'POST',
+                url: $form.attr('action'),
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: body.toString(),
+            }).its('status').should('eq', 200);
+        });
+
+        openBlockSettings();
+        cy.get(form + ' input[name="blockTitle"]').should('have.value', '');
+    });
+
     it('Escapes the block title', function () {
         cy.login('admin', 'admin', 'publicknowledge');
         useMastodon('mastodon.social', 'PublicKnowledgeProject', {title: '<img src=x onerror=window.xssTitle=1>Hi'});
@@ -306,6 +333,7 @@ describe('Social Feed Block plugin tests', function () {
         // Regression test: an unticked checkbox is not submitted, which must not read as "never set"
         cy.login('admin', 'admin', 'publicknowledge');
         openBlockSettings();
+        cy.get(form + ' select[name="network"]').select('mastodon');
         cy.get(form + ' input[name="mastodonLocalOnly"]').scrollIntoView().uncheck();
         save();
         openBlockSettings();
