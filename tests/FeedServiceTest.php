@@ -511,8 +511,10 @@ final class FeedServiceTest extends TestCase
         $this->beforeTheLockIsTaken(function (): void {
             $this->otherRequest([new FeedException(FeedError::Unreachable, 'timed out')])->getPosts($this->config());
         });
+        // the last good copy of an earlier refresh, whose fresh copy has expired
+        $this->cache->put($this->config()->cacheKey() . ':stale', [FakeProvider::post('good')->toArray()], 3600);
 
-        self::assertSame([], $this->service->getPosts($this->config()));
+        self::assertSame(['good'], self::names($this->service->getPosts($this->config())));
         self::assertSame(0, $this->provider->calls, 'the back-off the other request just started is respected');
         self::assertFalse($this->cache->has($this->lockKey()));
     }

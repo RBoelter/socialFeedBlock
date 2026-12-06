@@ -64,17 +64,16 @@ final class FeedServiceConcurrencyTest extends TestCase
                 usleep(1000);
             }
         } finally {
-            // Also when starting failed, so the readers already running end
+            // Also when starting failed: every reader that runs is let go and waited
+            // for before anything is asserted, so none outlives the test
             touch($this->directory . '/go');
-        }
-
-        // Every reader is waited for before anything is asserted, so none outlives the test
-        $reports = [];
-        foreach ($processes as $i => $process) {
-            $reports[] = [stream_get_contents($outputs[$i][1]), stream_get_contents($outputs[$i][2])];
-            fclose($outputs[$i][1]);
-            fclose($outputs[$i][2]);
-            proc_close($process);
+            $reports = [];
+            foreach ($processes as $i => $process) {
+                $reports[] = [stream_get_contents($outputs[$i][1]), stream_get_contents($outputs[$i][2])];
+                fclose($outputs[$i][1]);
+                fclose($outputs[$i][2]);
+                proc_close($process);
+            }
         }
 
         $results = [];
