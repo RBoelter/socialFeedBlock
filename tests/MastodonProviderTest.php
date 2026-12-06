@@ -14,6 +14,7 @@ use GuzzleHttp\Psr7\Response;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -440,8 +441,18 @@ final class MastodonProviderTest extends TestCase
         self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(0));
     }
 
+    /** @return array<string, array{string}> */
+    public static function unusableAccountIds(): array
+    {
+        return [
+            'not a number' => ['../../admin'],
+            'longer than any 64-bit number' => [str_repeat('9', 21)],
+        ];
+    }
+
     #[Test]
-    public function aCachedAccountIdThatIsNotANumberIsLookedUpAgain(): void
+    #[DataProvider('unusableAccountIds')]
+    public function aCachedAccountIdThatCannotBeAMastodonIdIsLookedUpAgain(string $id): void
     {
         $store = new class () extends ArrayStore {
             /** @var list<string> */
@@ -457,13 +468,26 @@ final class MastodonProviderTest extends TestCase
         $cache = new Repository($store);
         $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
             ->fetch($this->account());
-        $cache->put($store->keys[0], '../../admin', MastodonProvider::ACCOUNT_ID_LIFETIME_SECONDS);
+        $cache->put($store->keys[0], $id, MastodonProvider::ACCOUNT_ID_LIFETIME_SECONDS);
 
         $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
             ->fetch($this->account());
 
         self::assertStringContainsString('/accounts/lookup', $this->requestUri(0));
         self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(1));
+    }
+
+    #[Test]
+    public function aLookedUpAccountIdLongerThanAny64BitNumberIsRefused(): void
+    {
+        $provider = $this->provider([new Response(200, [], '{"id":"' . str_repeat('9', 21) . '"}')]);
+
+        try {
+            $provider->fetch($this->account());
+            self::fail('a FeedException was expected');
+        } catch (FeedException $exception) {
+            self::assertSame(FeedError::InvalidResponse, $exception->getError());
+        }
     }
 
     #[Test]

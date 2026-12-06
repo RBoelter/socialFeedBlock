@@ -108,7 +108,7 @@ final class MastodonProvider implements FeedProvider
     private function accountId(string $base, FeedConfig $config, string $key): string
     {
         $cachedId = $this->cache->get($key);
-        if (is_string($cachedId) && ctype_digit($cachedId)) {
+        if (self::isAccountId($cachedId)) {
             return $cachedId;
         }
 
@@ -118,13 +118,24 @@ final class MastodonProvider implements FeedProvider
         return $id;
     }
 
+    /**
+     * Mastodon's ids are 64-bit numbers, at most 20 digits; a longer one would
+     * be cached for a day and sent in every request.
+     *
+     * @phpstan-assert-if-true string $id
+     */
+    private static function isAccountId(mixed $id): bool
+    {
+        return is_string($id) && ctype_digit($id) && strlen($id) <= 20;
+    }
+
     /** @throws FeedException */
     private function lookUpAccountId(string $base, FeedConfig $config): string
     {
         $account = $this->api->getJson($base . '/accounts/lookup', ['acct' => $config->target]);
         $id = Payload::string($account, 'id');
 
-        if ($id === null || !ctype_digit($id)) {
+        if (!self::isAccountId($id)) {
             throw new FeedException(FeedError::InvalidResponse, "account lookup for {$config->target} returned no id");
         }
 
