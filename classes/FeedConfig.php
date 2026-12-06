@@ -67,7 +67,7 @@ final class FeedConfig
             $this->excludeReposts,
         ], JSON_THROW_ON_ERROR);
 
-        return 'socialFeedBlock:v1:' . sha1($content);
+        return 'socialFeedBlock:v2:' . sha1($content);
     }
 
     /** The public page of the source on the social network, for a "more posts" link. */

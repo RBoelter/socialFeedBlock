@@ -26,6 +26,7 @@ final class PostTest extends TestCase
             3,
             5,
             12,
+            true,
             true
         );
     }
@@ -74,6 +75,7 @@ final class PostTest extends TestCase
         yield 'a string count' => ['likeCount', '12'];
         yield 'a missing html' => ['html', null];
         yield 'a string flag' => ['hasMedia', 'yes'];
+        yield 'a missing sensitive flag, as in the cache of version 3.5.0.0' => ['sensitive', null];
     }
 
     #[Test]

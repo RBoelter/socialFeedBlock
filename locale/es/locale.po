@@ -132,6 +132,12 @@ msgstr "La configuración se guardó, pero no se pudieron cargar las publicacion
 msgid "plugins.blocks.socialFeed.repostedBy"
 msgstr "Repost de {$name}"
 
+msgid "plugins.blocks.socialFeed.sensitive"
+msgstr "Esta publicación puede contener contenido sensible."
+
+msgid "plugins.blocks.socialFeed.showPost"
+msgstr "Ver la publicación"
+
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "Esta publicación contiene imágenes o vídeo. Ver el original."
 

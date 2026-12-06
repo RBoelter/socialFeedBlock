@@ -132,6 +132,12 @@ msgstr "Die Einstellungen wurden gespeichert, aber die Beiträge konnten nicht g
 msgid "plugins.blocks.socialFeed.repostedBy"
 msgstr "Repost von {$name}"
 
+msgid "plugins.blocks.socialFeed.sensitive"
+msgstr "Dieser Beitrag kann sensible Inhalte enthalten."
+
+msgid "plugins.blocks.socialFeed.showPost"
+msgstr "Beitrag ansehen"
+
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "Dieser Beitrag enthält Bilder oder Videos. Zum Original."
 

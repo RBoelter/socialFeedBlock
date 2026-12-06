@@ -32,7 +32,7 @@ final class FeedConfigTest extends TestCase
     public function theCacheKeyIsStableForTheSameContent(): void
     {
         self::assertSame($this->mastodon()->cacheKey(), $this->mastodon()->cacheKey());
-        self::assertStringStartsWith('socialFeedBlock:v1:', $this->mastodon()->cacheKey());
+        self::assertStringStartsWith('socialFeedBlock:v2:', $this->mastodon()->cacheKey());
     }
 
     #[Test]

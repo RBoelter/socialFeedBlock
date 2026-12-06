@@ -231,4 +231,79 @@ final class BlueskyProviderTest extends TestCase
             self::assertSame(FeedError::NotFound, $exception->getError());
         }
     }
+
+    /**
+     * A feed with one post that carries the given labels.
+     *
+     * @param list<array<string, mixed>> $postLabels
+     * @param list<array<string, mixed>> $authorLabels
+     *
+     * @return list<Post>
+     */
+    private function fetchLabelled(array $postLabels, array $authorLabels = []): array
+    {
+        $item = ['post' => [
+            'uri' => 'at://did:plc:abc123/app.bsky.feed.post/labelled',
+            'author' => ['did' => 'did:plc:abc123', 'handle' => 'journal.example.com', 'labels' => $authorLabels],
+            'record' => ['text' => 'The labelled text', 'createdAt' => '2026-12-01T10:00:00.000Z'],
+            'labels' => $postLabels,
+        ]];
+
+        return $this->provider([new Response(200, [], json_encode(['feed' => [$item]], JSON_THROW_ON_ERROR))])->fetch($this->author());
+    }
+
+    #[Test]
+    public function aPostThatModerationHidIsLeftOut(): void
+    {
+        self::assertSame([], $this->fetchLabelled([['val' => '!hide', 'src' => 'did:plc:labeler']]));
+    }
+
+    #[Test]
+    public function thePostsOfAnAccountThatModerationHidAreLeftOut(): void
+    {
+        self::assertSame([], $this->fetchLabelled([], [['val' => '!hide', 'src' => 'did:plc:labeler']]));
+    }
+
+    #[Test]
+    public function aPostWithAWarningLabelShowsOnlyAWarningAndTheLink(): void
+    {
+        $posts = $this->fetchLabelled([['val' => '!warn', 'src' => 'did:plc:labeler']]);
+
+        self::assertCount(1, $posts);
+        self::assertTrue($posts[0]->sensitive);
+        self::assertSame('', $posts[0]->html, 'the text must not be shown');
+        self::assertNull($posts[0]->contentWarning);
+        self::assertSame('https://bsky.app/profile/journal.example.com/post/labelled', $posts[0]->url);
+    }
+
+    #[Test]
+    public function thePostsOfAnAccountWithAWarningLabelShowOnlyAWarning(): void
+    {
+        $posts = $this->fetchLabelled([], [['val' => '!warn', 'src' => 'did:plc:labeler']]);
+
+        self::assertTrue($posts[0]->sensitive);
+        self::assertSame('', $posts[0]->html);
+    }
+
+    #[Test]
+    public function aPostWithoutLabelsIsShownWithItsText(): void
+    {
+        $posts = $this->fetchLabelled([]);
+
+        self::assertFalse($posts[0]->sensitive);
+        self::assertSame('The labelled text', $posts[0]->html);
+    }
+
+    #[Test]
+    public function aNegationLabelDoesNotHideOrWarn(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+        self::assertFalse($posts[0]->sensitive);
+        self::assertSame('The labelled text', $posts[0]->html);
+    }
 }

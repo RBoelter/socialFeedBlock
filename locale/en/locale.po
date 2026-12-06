@@ -132,6 +132,12 @@ msgstr "The settings were saved, but the posts could not be loaded: {$reason}"
 msgid "plugins.blocks.socialFeed.repostedBy"
 msgstr "Reposted by {$name}"
 
+msgid "plugins.blocks.socialFeed.sensitive"
+msgstr "This post may contain sensitive content."
+
+msgid "plugins.blocks.socialFeed.showPost"
+msgstr "Show the post"
+
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "This post contains images or video. View the original."
 

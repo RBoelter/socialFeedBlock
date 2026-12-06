@@ -30,10 +30,15 @@ final class BlueskyProvider implements FeedProvider
     ];
 
     /**
-     * Content labelled like this is not shown: adult or graphic material, and
-     * accounts that asked not to be shown to visitors who are not logged in.
+     * Content labelled like this is not shown: content that moderation hid,
+     * adult or graphic material, and accounts that asked not to be shown to
+     * visitors who are not logged in. The values are those of the lexicon
+     * com.atproto.label.defs#labelValue; "gore" is an older one.
      */
-    private const HIDDEN_LABELS = ['!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore'];
+    private const HIDDEN_LABELS = ['!hide', '!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore'];
+
+    /** Content labelled like this is shown behind a general warning, without its text. */
+    private const WARNING_LABELS = ['!warn'];
 
     public function __construct(
         private readonly ApiClient $api,
@@ -81,9 +86,14 @@ final class BlueskyProvider implements FeedProvider
     {
         $post = Payload::get($item, 'post');
         $author = Payload::get($post, 'author');
-        if (!is_array($post) || !is_array($author) || $this->isHidden($post)) {
+        if (!is_array($post) || !is_array($author)) {
             return null;
         }
+        $labels = $this->labels($post);
+        if (array_intersect($labels, self::HIDDEN_LABELS) !== []) {
+            return null;
+        }
+        $warned = array_intersect($labels, self::WARNING_LABELS) !== [];
 
         $account = $this->accountName($author);
         $createdAt = Payload::date($post, 'record', 'createdAt') ?? Payload::date($post, 'indexedAt');
@@ -97,26 +107,35 @@ final class BlueskyProvider implements FeedProvider
             authorHandle: '@' . $account,
             url: self::WEB . '/profile/' . rawurlencode($account) . '/post/' . rawurlencode($uri[1]),
             createdAt: $createdAt,
-            html: $this->richText->toHtml(Payload::string($post, 'record', 'text') ?? '', Payload::items($post, 'record', 'facets')),
+            html: $warned ? '' : $this->richText->toHtml(Payload::string($post, 'record', 'text') ?? '', Payload::items($post, 'record', 'facets')),
             repostedBy: $this->isRepost($item) ? $this->reposterName($item) : null,
             replyCount: Payload::count($post, 'replyCount'),
             repostCount: Payload::count($post, 'repostCount'),
             likeCount: Payload::count($post, 'likeCount'),
-            hasMedia: in_array(Payload::string($post, 'embed', '$type'), self::MEDIA_EMBEDS, true)
+            hasMedia: in_array(Payload::string($post, 'embed', '$type'), self::MEDIA_EMBEDS, true),
+            sensitive: $warned
         );
     }
 
-    /** @param array<mixed> $post */
-    private function isHidden(array $post): bool
+    /**
+     * The labels of a post and of its author. A negation label only cancels
+     * an earlier label, so it does not count.
+     *
+     * @param array<mixed> $post
+     *
+     * @return list<string>
+     */
+    private function labels(array $post): array
     {
-        $labels = [...Payload::items($post, 'labels'), ...Payload::items($post, 'author', 'labels')];
-        foreach ($labels as $label) {
-            if (in_array(Payload::string($label, 'val'), self::HIDDEN_LABELS, true)) {
-                return true;
+        $values = [];
+        foreach ([...Payload::items($post, 'labels'), ...Payload::items($post, 'author', 'labels')] as $label) {
+            $value = Payload::string($label, 'val');
+            if ($value !== null && Payload::get($label, 'neg') !== true) {
+                $values[] = $value;
             }
         }
 
-        return false;
+        return $values;
     }
 
     /**

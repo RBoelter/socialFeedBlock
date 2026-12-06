@@ -13,8 +13,11 @@
                             <strong class="socialFeed_name">{$post.authorName|escape}</strong>
                             <span class="socialFeed_handle">{$post.authorHandle|escape}</span>
                         </p>
-                        {if $post.contentWarning}
-                            <p class="socialFeed_warning">{$post.contentWarning|escape}</p>
+                        {if $post.contentWarning || $post.sensitive}
+                            <p class="socialFeed_warning">
+                                {if $post.contentWarning}{$post.contentWarning|escape}{else}{translate key="plugins.blocks.socialFeed.sensitive"}{/if}
+                                <a href="{$post.url|escape}" target="_blank" rel="nofollow noopener noreferrer">{translate key="plugins.blocks.socialFeed.showPost"}</a>
+                            </p>
                         {/if}
                         {if $post.html}
                             <div class="socialFeed_body">{$post.html}</div>

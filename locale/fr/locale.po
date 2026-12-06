@@ -132,6 +132,12 @@ msgstr "Les paramètres ont été enregistrés, mais les messages n'ont pas pu �
 msgid "plugins.blocks.socialFeed.repostedBy"
 msgstr "Reposté par {$name}"
 
+msgid "plugins.blocks.socialFeed.sensitive"
+msgstr "Ce message peut contenir du contenu sensible."
+
+msgid "plugins.blocks.socialFeed.showPost"
+msgstr "Voir le message"
+
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "Ce message contient des images ou une vidéo. Voir l'original."
 
