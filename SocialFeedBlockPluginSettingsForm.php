@@ -142,7 +142,7 @@ class SocialFeedBlockPluginSettingsForm extends Form
 
     /**
      * Numbers and flags are stored as the block reads them, so the form shows
-     * the value in effect when it is opened again; text is stored as typed.
+     * the value in effect when it is opened again; text is stored trimmed.
      */
     private function valueToStore(Setting $setting, FeedConfig $config): mixed
     {
@@ -152,12 +152,12 @@ class SocialFeedBlockPluginSettingsForm extends Form
             Setting::ExcludeReplies => $config->excludeReplies,
             Setting::ExcludeReposts => $config->excludeReposts,
             Setting::MastodonLocalOnly => $config->localOnly,
-            default => $this->text($setting),
+            default => $this->trimmedText($setting),
         };
     }
 
-    /** A text as typed; anything else, such as a list posted by hand, as empty. */
-    private function text(Setting $setting): string
+    /** A text without surrounding spaces; anything else, such as a list posted by hand, as empty. */
+    private function trimmedText(Setting $setting): string
     {
         $value = $this->getData($setting->value);
 
