@@ -48,7 +48,12 @@ final class Payload
         return in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true) ? $value : null;
     }
 
-    /** A date and time in any format PHP understands, null when absent or unparsable. */
+    /**
+     * A date and time in any format PHP understands, null when absent,
+     * unparsable or outside the years 1 to 9999. A post is cached with its date
+     * as an ISO 8601 text, which has room for four digits of the year only, so
+     * a post from a later or negative year could be cached but not read back.
+     */
     public static function date(mixed $data, string ...$path): ?DateTimeImmutable
     {
         $value = self::string($data, ...$path);
@@ -57,10 +62,13 @@ final class Payload
         }
 
         try {
-            return new DateTimeImmutable($value);
+            $date = new DateTimeImmutable($value);
         } catch (Exception) {
             return null;
         }
+        $year = (int) $date->format('Y');
+
+        return $year >= 1 && $year <= 9999 ? $date : null;
     }
 
     /** A non-negative whole number, 0 when absent or of another type. */

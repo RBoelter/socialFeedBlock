@@ -221,6 +221,19 @@ final class MastodonProviderTest extends TestCase
     }
 
     #[Test]
+    public function aPostWithADateTheCacheCannotHoldIsSkippedSoTheCachedFeedStaysReadable(): void
+    {
+        $statuses = json_decode(Fixture::json('mastodon-statuses.json'), true);
+        $statuses[0]['created_at'] = '@99999999999999';
+        $provider = $this->provider([new Response(200, [], json_encode(array_slice($statuses, 0, 2), JSON_THROW_ON_ERROR))]);
+
+        $posts = $provider->fetch(new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15));
+
+        self::assertSame(['555'], self::ids($posts));
+        self::assertEquals($posts, array_map(fn (Post $post): Post => Post::fromArray($post->toArray()), $posts));
+    }
+
+    #[Test]
     public function aPostMarkedSensitiveWithoutAWarningTextShowsOnlyAGeneralWarning(): void
     {
         $post = $this->fetchStatusWith(['sensitive' => true, 'spoiler_text' => '']);
