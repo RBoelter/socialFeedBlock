@@ -419,6 +419,30 @@ final class BlueskyProviderTest extends TestCase
     }
 
     #[Test]
+    public function theLatestOfSeveralNegationsDecides(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts, 'an earlier negation listed later does not bring the label back');
+    }
+
+    #[Test]
+    public function aNegationWithoutATimeWinsWhereverItIsListed(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00.000Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+        ]);
+
+        self::assertCount(1, $posts, 'a timed negation listed after it does not take its place');
+    }
+
+    #[Test]
     public function aNegationAtTheSameTimeAsTheLabelCancelsIt(): void
     {
         $posts = $this->fetchLabelled([
