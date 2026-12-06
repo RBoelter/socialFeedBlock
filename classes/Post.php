@@ -13,6 +13,10 @@ use InvalidArgumentException;
  * came from. $html is sanitised before it gets here and is safe to output as is;
  * every other text field is plain text and has to be escaped when rendered.
  *
+ * A post the network marked as sensitive without a warning text of its own
+ * ($sensitive) is shown like one behind a content warning: a general warning
+ * and a link to the original, not its text.
+ *
  * Nothing in a post refers to a remote image: showing avatars or media would
  * make visitors' browsers contact the social network, which is exactly what
  * this plugin exists to avoid.
@@ -30,7 +34,8 @@ final class Post
         public readonly int $replyCount = 0,
         public readonly int $repostCount = 0,
         public readonly int $likeCount = 0,
-        public readonly bool $hasMedia = false
+        public readonly bool $hasMedia = false,
+        public readonly bool $sensitive = false
     ) {
     }
 
@@ -54,6 +59,7 @@ final class Post
             'repostCount' => $this->repostCount,
             'likeCount' => $this->likeCount,
             'hasMedia' => $this->hasMedia,
+            'sensitive' => $this->sensitive,
         ];
     }
 
@@ -80,7 +86,8 @@ final class Post
             self::int($data, 'replyCount'),
             self::int($data, 'repostCount'),
             self::int($data, 'likeCount'),
-            self::bool($data, 'hasMedia')
+            self::bool($data, 'hasMedia'),
+            self::bool($data, 'sensitive')
         );
     }
 

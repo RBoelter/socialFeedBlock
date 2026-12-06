@@ -11,6 +11,10 @@ use APP\plugins\blocks\socialFeedBlock\classes\HtmlSanitizer;
 use APP\plugins\blocks\socialFeedBlock\classes\MastodonProvider;
 use APP\plugins\blocks\socialFeedBlock\classes\Post;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -19,12 +23,20 @@ final class MastodonProviderTest extends TestCase
     /** @var array<int, array<string, mixed>> */
     private array $history = [];
 
-    /** @param list<Response> $responses */
-    private function provider(array $responses): MastodonProvider
+    /**
+     * @param list<Response> $responses
+     * @param ?Repository $cache shared between providers to test what they cache; a new, empty one by default
+     */
+    private function provider(array $responses, ?Repository $cache = null): MastodonProvider
     {
         $this->history = [];
 
-        return new MastodonProvider(Fixture::client($responses, $this->history), new HtmlSanitizer());
+        return new MastodonProvider(Fixture::client($responses, $this->history), new HtmlSanitizer(), $cache ?? new Repository(new ArrayStore()));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
     }
 
     private function account(int $postCount = 5, bool $excludeReplies = false, bool $excludeReposts = false): FeedConfig
@@ -94,7 +106,26 @@ final class MastodonProviderTest extends TestCase
         $provider->fetch($config);
 
         self::assertCount(1, $this->history);
-        self::assertSame('https://mastodon.example/api/v1/timelines/tag/Caf%C3%A9?limit=10', $this->requestUri(0));
+        self::assertSame('https://mastodon.example/api/v1/timelines/tag/Caf%C3%A9?limit=10&local=true', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function aHashtagTimelineIncludesOtherServersOnlyWhenAllowed(): void
+    {
+        $provider = $this->provider([Fixture::response('mastodon-statuses.json')]);
+        $config = new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15, false);
+
+        $provider->fetch($config);
+
+        self::assertSame('https://mastodon.example/api/v1/timelines/tag/openaccess?limit=10', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function theLocalRestrictionIsNotSentForAnAccount(): void
+    {
+        $this->fetchAccount($this->account());
+
+        self::assertStringNotContainsString('local=', $this->requestUri(1));
     }
 
     #[Test]
@@ -177,6 +208,126 @@ final class MastodonProviderTest extends TestCase
         self::assertSame('', $post->html);
     }
 
+    /**
+     * The first status of the fixture with some fields replaced.
+     *
+     * @param array<string, mixed> $fields
+     */
+    private function fetchStatusWith(array $fields): Post
+    {
+        $status = array_replace(json_decode(Fixture::json('mastodon-statuses.json'), true)[0], $fields);
+        $provider = $this->provider([new Response(200, [], json_encode([$status], JSON_THROW_ON_ERROR))]);
+
+        return $provider->fetch(new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15))[0];
+    }
+
+    #[Test]
+    public function aPostWithADateTheCacheCannotHoldIsSkippedSoTheCachedFeedStaysReadable(): void
+    {
+        $statuses = json_decode(Fixture::json('mastodon-statuses.json'), true);
+        $statuses[0]['created_at'] = '@99999999999999';
+        $provider = $this->provider([new Response(200, [], json_encode(array_slice($statuses, 0, 2), JSON_THROW_ON_ERROR))]);
+
+        $posts = $provider->fetch(new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15));
+
+        self::assertSame(['555'], self::ids($posts));
+        self::assertEquals($posts, array_map(fn (Post $post): Post => Post::fromArray($post->toArray()), $posts));
+    }
+
+    #[Test]
+    public function customEmojiCodesAreDroppedFromTheTextAndOtherColonsKept(): void
+    {
+        $post = $this->fetchStatusWith([
+            'content' => '<p>Open :oa: access :not_an_emoji: at 10:30:oa: and :oa::oa: or :oa:oa: tail</p><p><strong>Note:</strong>:oa:</p>',
+            'spoiler_text' => '',
+            'emojis' => [['shortcode' => 'oa'], ['shortcode' => '']],
+        ]);
+
+        self::assertSame('<p>Open  access :not_an_emoji: at 10:30 and  or oa: tail</p><p><strong>Note:</strong></p>', $post->html);
+    }
+
+    #[Test]
+    public function tensOfThousandsOfEmojiCodesTakeNoNoticeableTime(): void
+    {
+        // As many codes and as long a text as a response may carry; replacing code by code took over two seconds
+        $emojis = array_map(static fn (int $i): array => ['shortcode' => 'e' . $i], range(1, 28000));
+        $start = microtime(true);
+
+        $post = $this->fetchStatusWith([
+            // Colons that start no code are what made replacing code by code slow
+            'content' => '<p>' . str_repeat('a:b ', 16000) . ':e1:</p>',
+            'spoiler_text' => '',
+            'emojis' => $emojis,
+        ]);
+
+        self::assertStringNotContainsString(':e1:', $post->html);
+        self::assertLessThan(0.8, microtime(true) - $start);
+    }
+
+    #[Test]
+    public function aWarningAndANameFullOfEmojiCodesNeedLittleMemory(): void
+    {
+        // Unlike the text, a warning and a name are not capped, so every colon of most of a response can start a code
+        $codes = str_repeat(':a', 150000);
+        $status = json_decode(Fixture::json('mastodon-statuses.json'), true)[0];
+        $before = memory_get_usage();
+        memory_reset_peak_usage();
+
+        $post = $this->fetchStatusWith([
+            'spoiler_text' => $codes,
+            'account' => ['display_name' => $codes] + $status['account'],
+            'emojis' => [['shortcode' => 'a']],
+        ]);
+
+        self::assertStringNotContainsString(':a:', $post->contentWarning);
+        self::assertStringNotContainsString(':a:', $post->authorName);
+        self::assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before);
+    }
+
+    #[Test]
+    public function aPostWithMoreTextThanAnyServerAllowsIsSkippedBeforeItIsSanitised(): void
+    {
+        $statuses = json_decode(Fixture::json('mastodon-statuses.json'), true);
+        $paragraph = '<p>' . str_repeat('a', MastodonProvider::MAX_CONTENT_BYTES - 7) . '</p>';
+        // Sanitising would shrink it to a few bytes: only a check before it skips the post
+        $statuses[0]['content'] = str_pad('<p>ok</p>', MastodonProvider::MAX_CONTENT_BYTES + 1, '<img src="x">');
+        $statuses[1]['reblog']['content'] = $paragraph;
+        $provider = $this->provider([new Response(200, [], json_encode(array_slice($statuses, 0, 2), JSON_THROW_ON_ERROR))]);
+
+        $posts = $provider->fetch(new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15));
+
+        self::assertSame(['555'], self::ids($posts), 'one byte over the limit is skipped, the limit itself is kept');
+    }
+
+    #[Test]
+    public function aPostMarkedSensitiveWithoutAWarningTextShowsOnlyAGeneralWarning(): void
+    {
+        $post = $this->fetchStatusWith(['sensitive' => true, 'spoiler_text' => '']);
+
+        self::assertTrue($post->sensitive);
+        self::assertSame('', $post->html, 'the text must not be shown');
+        self::assertNull($post->contentWarning);
+    }
+
+    #[Test]
+    public function aPostMarkedSensitiveWithAWarningTextShowsThatText(): void
+    {
+        $post = $this->fetchStatusWith(['sensitive' => true, 'spoiler_text' => 'Spoilers']);
+
+        self::assertSame('Spoilers', $post->contentWarning);
+        self::assertFalse($post->sensitive, 'the own warning text is enough');
+        self::assertSame('', $post->html);
+    }
+
+    #[Test]
+    public function aPostNotMarkedSensitiveShowsItsText(): void
+    {
+        $post = $this->fetchStatusWith(['sensitive' => false, 'spoiler_text' => '']);
+
+        self::assertFalse($post->sensitive);
+        self::assertNotSame('', $post->html);
+    }
+
     #[Test]
     public function hostileMarkupIsNeutralisedAndTheAuthorNameFallsBackToTheUsername(): void
     {
@@ -257,5 +408,158 @@ final class MastodonProviderTest extends TestCase
         } catch (FeedException $exception) {
             self::assertSame(FeedError::AuthRequired, $exception->getError());
         }
+    }
+
+    #[Test]
+    public function theAccountIdIsLookedUpOnceADay(): void
+    {
+        Carbon::setTestNow('2026-12-06 12:00:00');
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $posts = $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($this->account());
+
+        self::assertNotSame([], $posts);
+        self::assertCount(1, $this->history, 'the second refresh needs no lookup');
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(0));
+
+        Carbon::setTestNow(Carbon::parse('2026-12-06 12:00:00')->addSeconds(MastodonProvider::ACCOUNT_ID_LIFETIME_SECONDS + 1));
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        self::assertStringContainsString('/accounts/lookup', $this->requestUri(0), 'a day later it is looked up again');
+    }
+
+    #[Test]
+    public function aCachedAccountIdIsOnlyUsedForTheSameServerAndAccount(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $other = new FeedConfig('mastodon', 'account', 'otherjournal', 'mastodon.example', 5, false, false, 15);
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($other);
+        self::assertStringContainsString('/accounts/lookup?acct=otherjournal', $this->requestUri(0));
+
+        $otherServer = new FeedConfig('mastodon', 'account', 'examplejournal', 'other.example', 5, false, false, 15);
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($otherServer);
+        self::assertSame('https://other.example/api/v1/accounts/lookup?acct=examplejournal', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function theCachedAccountIdIgnoresTheLetterCaseOfTheAccount(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $sameAccount = new FeedConfig('mastodon', 'account', 'ExampleJournal', 'mastodon.example', 5, false, false, 15);
+        $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($sameAccount);
+
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(0));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unusableAccountIds(): array
+    {
+        return [
+            'not a number' => ['../../admin'],
+            'longer than any 64-bit number' => [str_repeat('9', MastodonProvider::MAX_ACCOUNT_ID_DIGITS + 1)],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unusableAccountIds')]
+    public function aCachedAccountIdThatCannotBeAMastodonIdIsLookedUpAgain(string $id): void
+    {
+        $store = new class () extends ArrayStore {
+            /** @var list<string> */
+            public array $keys = [];
+
+            public function put($key, $value, $seconds)
+            {
+                $this->keys[] = $key;
+
+                return parent::put($key, $value, $seconds);
+            }
+        };
+        $cache = new Repository($store);
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+        $cache->put($store->keys[0], $id, MastodonProvider::ACCOUNT_ID_LIFETIME_SECONDS);
+
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        self::assertStringContainsString('/accounts/lookup', $this->requestUri(0));
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(1));
+    }
+
+    #[Test]
+    public function anAccountIdAsLongAsTheLargest64BitNumberIsUsedAndCached(): void
+    {
+        $id = '18446744073709551615';
+        self::assertSame(MastodonProvider::MAX_ACCOUNT_ID_DIGITS, strlen($id));
+        $cache = new Repository(new ArrayStore());
+        $this->provider([new Response(200, [], '{"id":"' . $id . '"}'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($this->account());
+
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/' . $id . '/statuses?', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function aLookedUpAccountIdLongerThanAny64BitNumberIsRefused(): void
+    {
+        $provider = $this->provider([new Response(200, [], '{"id":"' . str_repeat('9', MastodonProvider::MAX_ACCOUNT_ID_DIGITS + 1) . '"}')]);
+
+        try {
+            $provider->fetch($this->account());
+            self::fail('a FeedException was expected');
+        } catch (FeedException $exception) {
+            self::assertSame(FeedError::InvalidResponse, $exception->getError());
+        }
+    }
+
+    #[Test]
+    public function aStatusRequestForAnUnknownAccountDropsTheCachedAccountId(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        try {
+            $this->provider([new Response(404, [], '{"error":"Record not found"}')], $cache)->fetch($this->account());
+            self::fail('a FeedException was expected');
+        } catch (FeedException $exception) {
+            self::assertSame(FeedError::NotFound, $exception->getError());
+        }
+
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+        self::assertStringContainsString('/accounts/lookup', $this->requestUri(0), 'the account is looked up again');
+    }
+
+    #[Test]
+    public function aPassingFailureKeepsTheCachedAccountId(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        try {
+            $this->provider([new Response(503, [], '{"error":"busy"}')], $cache)->fetch($this->account());
+            self::fail('a FeedException was expected');
+        } catch (FeedException $exception) {
+            self::assertSame(FeedError::ServerError, $exception->getError());
+        }
+
+        $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($this->account());
+        self::assertCount(1, $this->history, 'no new lookup while the server is struggling');
+        self::assertStringContainsString('/accounts/109/statuses', $this->requestUri(0));
     }
 }

@@ -15,6 +15,7 @@ enum Setting: string
     case MastodonInstance = 'mastodonInstance';
     case MastodonSource = 'mastodonSource';
     case MastodonHandle = 'mastodonHandle';
+    case MastodonLocalOnly = 'mastodonLocalOnly';
     case BlueskySource = 'blueskySource';
     case BlueskyActor = 'blueskyActor';
     case PostCount = 'postCount';
@@ -27,7 +28,7 @@ enum Setting: string
     {
         return match ($this) {
             self::PostCount, self::CacheTtl => 'int',
-            self::ExcludeReplies, self::ExcludeReposts => 'bool',
+            self::ExcludeReplies, self::ExcludeReposts, self::MastodonLocalOnly => 'bool',
             default => 'string',
         };
     }

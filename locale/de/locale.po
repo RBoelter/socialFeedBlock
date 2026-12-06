@@ -48,6 +48,15 @@ msgstr "Konto oder Hashtag"
 msgid "plugins.blocks.socialFeed.settings.mastodonHandle.desc"
 msgstr "Ein Kontoname auf diesem Server ohne Serverteil (zum Beispiel PublicKnowledgeProject) oder ein Hashtag ohne #."
 
+msgid "plugins.blocks.socialFeed.settings.mastodonLocalOnly"
+msgstr "Bei einem Hashtag nur Beiträge von Konten dieses Servers zeigen (empfohlen)"
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.mastodon"
+msgstr "Bei einem Hashtag bestimmt jede Person, die ihn verwendet, was in Ihrer Seitenleiste erscheint. Ohne die Beschränkung auf diesen Server gehören dazu Konten auf jedem Server im Fediverse."
+
+msgid "plugins.blocks.socialFeed.settings.thirdParty.bluesky"
+msgstr "Bei einem eigenen Feed bestimmt dessen Betreiber, was in Ihrer Seitenleiste erscheint."
+
 msgid "plugins.blocks.socialFeed.settings.blueskySource"
 msgstr "Anzeigen"
 
@@ -131,6 +140,12 @@ msgstr "Die Einstellungen wurden gespeichert, aber die Beiträge konnten nicht g
 
 msgid "plugins.blocks.socialFeed.repostedBy"
 msgstr "Repost von {$name}"
+
+msgid "plugins.blocks.socialFeed.sensitive"
+msgstr "Dieser Beitrag kann sensible Inhalte enthalten."
+
+msgid "plugins.blocks.socialFeed.viewOriginal"
+msgstr "Zum Original"
 
 msgid "plugins.blocks.socialFeed.hasMedia"
 msgstr "Dieser Beitrag enthält Bilder oder Videos. Zum Original."

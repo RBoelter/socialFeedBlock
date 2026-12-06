@@ -64,41 +64,32 @@ final class ApiClientTest extends TestCase
         self::assertSame(ApiClient::TIMEOUT_SECONDS, $options['timeout']);
     }
 
-    #[Test]
-    public function itOnlyFollowsARedirectOverHttps(): void
+    /** @return iterable<string, array{0: int, 1: string}> */
+    public static function redirects(): iterable
     {
-        $client = $this->client([new Response(200, [], '[]')]);
-
-        $client->getJson('https://example.social/x');
-
-        $redirects = $this->history[0]['options']['allow_redirects'];
-        self::assertSame(ApiClient::MAX_REDIRECTS, $redirects['max']);
-        self::assertSame(['https'], $redirects['protocols']);
+        yield 'to another path on the same host' => [301, 'https://example.social/api/v2/x'];
+        yield 'to another host' => [302, 'https://elsewhere.example/api/v1/x'];
+        yield 'to an internal address and port' => [307, 'https://10.0.0.5:8443/admin'];
+        yield 'to plain http' => [308, 'http://intranet.example/secret'];
     }
 
     #[Test]
-    public function aRedirectToAnotherHttpsHostIsFollowed(): void
+    #[DataProvider('redirects')]
+    public function aRedirectIsNeverFollowed(int $status, string $location): void
     {
         $client = $this->client([
-            new Response(301, ['Location' => 'https://web.example.social/api/v1/x']),
-            new Response(200, [], '{"ok":true}'),
+            new Response($status, ['Location' => $location]),
+            new Response(200, [], '{"followed":true}'),
         ]);
-
-        self::assertSame(['ok' => true], $client->getJson('https://example.social/api/v1/x'));
-    }
-
-    #[Test]
-    public function aRedirectToPlainHttpIsRefused(): void
-    {
-        $client = $this->client([new Response(302, ['Location' => 'http://intranet.example/secret'])]);
 
         try {
             $client->getJson('https://example.social/api/v1/x');
             self::fail('a FeedException was expected');
         } catch (FeedException $exception) {
-            self::assertSame(FeedError::Unreachable, $exception->getError());
-            self::assertCount(1, $this->history, 'the plain-HTTP location must not be requested');
+            self::assertSame(FeedError::InvalidResponse, $exception->getError());
         }
+
+        self::assertCount(1, $this->history, 'the location must not be requested');
     }
 
     /** @return iterable<string, array{0: int, 1: FeedError}> */
@@ -113,7 +104,6 @@ final class ApiClientTest extends TestCase
         yield '500 is a server error' => [500, FeedError::ServerError];
         yield '503 is a server error' => [503, FeedError::ServerError];
         yield '422 is unexpected' => [422, FeedError::InvalidResponse];
-        yield '302 that was not followed is unexpected' => [302, FeedError::InvalidResponse];
     }
 
     #[Test]
@@ -192,5 +182,38 @@ final class ApiClientTest extends TestCase
         $client = $this->client([new Response(200, [], '["' . $filler . '"]')]);
 
         self::assertCount(1, $client->getJson('https://example.social/x'));
+    }
+
+    /**
+     * Many tiny arrays are the costliest JSON to decode, the more so when they
+     * are nested as deep as the depth limit allows.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function costlyJson(): array
+    {
+        return [
+            'flat arrays' => ['[1],'],
+            'nested arrays' => [str_repeat('[', 30) . '1' . str_repeat(']', 30) . ','],
+        ];
+    }
+
+    /**
+     * The limit has to keep a hostile body below PHP's usual memory_limit of
+     * 128M together with the rest of a page view, which measured about 6 MB.
+     */
+    #[Test]
+    #[DataProvider('costlyJson')]
+    public function decodingTheLargestAcceptedBodyStaysFarBelowTheUsualMemoryLimit(string $element): void
+    {
+        $body = '[' . rtrim(str_repeat($element, intdiv(ApiClient::MAX_BODY_BYTES - 2, strlen($element))), ',') . ']';
+        $client = $this->client([new Response(200, [], $body)]);
+        $before = memory_get_usage();
+        memory_reset_peak_usage();
+
+        $data = $client->getJson('https://example.social/x');
+
+        self::assertNotEmpty($data);
+        self::assertLessThan(96 * 1024 * 1024, memory_get_peak_usage() - $before);
     }
 }

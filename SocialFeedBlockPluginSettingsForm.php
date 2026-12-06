@@ -20,6 +20,7 @@ class SocialFeedBlockPluginSettingsForm extends Form
     private const DEFAULTS = [
         Setting::Network->value => FeedConfig::NETWORK_MASTODON,
         Setting::MastodonSource->value => FeedConfig::SOURCE_ACCOUNT,
+        Setting::MastodonLocalOnly->value => true,
         Setting::BlueskySource->value => FeedConfig::SOURCE_AUTHOR,
         Setting::PostCount->value => FeedConfig::DEFAULT_POSTS,
         Setting::CacheTtl->value => FeedConfig::DEFAULT_CACHE_MINUTES,
@@ -45,6 +46,17 @@ class SocialFeedBlockPluginSettingsForm extends Form
     public function readInputData()
     {
         $this->readUserVars(Setting::names());
+        foreach (Setting::cases() as $setting) {
+            $value = $this->getData($setting->value);
+            if ($setting->type() === 'bool') {
+                // An unticked checkbox is not submitted at all; it has to count as "off",
+                // not as "never set", which would switch a setting that defaults to on back on
+                $this->setData($setting->value, (bool) $value);
+            } elseif (is_array($value)) {
+                // Only a request made by hand sends a list; the form would show it as "Array"
+                $this->setData($setting->value, '');
+            }
+        }
         parent::readInputData();
     }
 
@@ -134,7 +146,7 @@ class SocialFeedBlockPluginSettingsForm extends Form
 
     /**
      * Numbers and flags are stored as the block reads them, so the form shows
-     * the value in effect when it is opened again; text is stored as typed.
+     * the value in effect when it is opened again; text is stored trimmed.
      */
     private function valueToStore(Setting $setting, FeedConfig $config): mixed
     {
@@ -143,8 +155,17 @@ class SocialFeedBlockPluginSettingsForm extends Form
             Setting::CacheTtl => $config->cacheMinutes,
             Setting::ExcludeReplies => $config->excludeReplies,
             Setting::ExcludeReposts => $config->excludeReposts,
-            default => trim((string) $this->getData($setting->value)),
+            Setting::MastodonLocalOnly => $config->localOnly,
+            default => $this->trimmedText($setting),
         };
+    }
+
+    /** A text without surrounding spaces; anything else, such as a list posted by hand, as empty. */
+    private function trimmedText(Setting $setting): string
+    {
+        $value = $this->getData($setting->value);
+
+        return is_scalar($value) ? trim((string) $value) : '';
     }
 
     /** @return array{0: int, 1: string} the notification type and its text */

@@ -36,6 +36,7 @@ final class FeedConfig
      * @param string $target the account name or hashtag (Mastodon, without @ or #),
      *                       the handle or DID (Bluesky author) or the at:// address (Bluesky feed)
      * @param ?string $instance the Mastodon server's host name, null for Bluesky
+     * @param bool $localOnly a Mastodon hashtag shows only posts of accounts on that server
      */
     public function __construct(
         public readonly string $network,
@@ -45,7 +46,8 @@ final class FeedConfig
         public readonly int $postCount,
         public readonly bool $excludeReplies,
         public readonly bool $excludeReposts,
-        public readonly int $cacheMinutes
+        public readonly int $cacheMinutes,
+        public readonly bool $localOnly = true
     ) {
     }
 
@@ -53,7 +55,7 @@ final class FeedConfig
      * Identifies the fetched content: two configurations that would fetch the
      * same posts share a key, and changing any setting that alters the result
      * changes the key, so a settings change never serves stale content. The
-     * cache lifetime is left out on purpose, it does not alter the content.
+     * cache lifetime is left out on purpose, as it does not alter the content.
      */
     public function cacheKey(): string
     {
@@ -65,9 +67,11 @@ final class FeedConfig
             $this->postCount,
             $this->excludeReplies,
             $this->excludeReposts,
+            // Only a hashtag timeline uses the local-only flag, so other sources leave it out
+            $this->source === self::SOURCE_HASHTAG ? $this->localOnly : null,
         ], JSON_THROW_ON_ERROR);
 
-        return 'socialFeedBlock:v1:' . sha1($content);
+        return 'socialFeedBlock:v2:' . sha1($content);
     }
 
     /** The public page of the source on the social network, for a "more posts" link. */

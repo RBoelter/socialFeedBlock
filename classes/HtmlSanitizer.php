@@ -6,6 +6,7 @@ namespace APP\plugins\blocks\socialFeedBlock\classes;
 
 use HTMLPurifier;
 use HTMLPurifier_Config;
+use LogicException;
 
 /**
  * Reduces the HTML a Mastodon server sends to a small, safe subset.
@@ -58,6 +59,11 @@ final class HtmlSanitizer
         // The definition cache would write to disk; sanitising only happens on a
         // cache miss of the feed, so building the definition each time is cheap.
         $config->set('Cache.DefinitionImpl', null);
+        // Asking for the raw definition this way needs an id of its own
+        $config->set('URI.DefinitionID', 'socialFeedBlock');
+        $definition = $config->maybeGetRawURIDefinition()
+            ?? throw new LogicException('The link rules of the sanitiser were built before they could be extended');
+        $definition->addFilter(new AbsoluteLinksOnly(), $config);
 
         return $config;
     }

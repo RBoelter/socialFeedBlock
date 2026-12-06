@@ -87,7 +87,9 @@ final class FeedSettings
             $postCount,
             filter_var($raw[Setting::ExcludeReplies->value] ?? false, FILTER_VALIDATE_BOOLEAN),
             filter_var($raw[Setting::ExcludeReposts->value] ?? false, FILTER_VALIDATE_BOOLEAN),
-            $cacheMinutes
+            $cacheMinutes,
+            // On unless switched off: a block saved before the setting existed has none
+            filter_var($raw[Setting::MastodonLocalOnly->value] ?? true, FILTER_VALIDATE_BOOLEAN)
         );
 
         return [$config, []];
