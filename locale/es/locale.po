@@ -142,7 +142,7 @@ msgid "plugins.blocks.socialFeed.repostedBy"
 msgstr "Repost de {$name}"
 
 msgid "plugins.blocks.socialFeed.sensitive"
-msgstr "Esta publicación puede contener contenido sensible."
+msgstr "Esta publicación puede incluir contenido sensible."
 
 msgid "plugins.blocks.socialFeed.viewOriginal"
 msgstr "Ver el original"
