@@ -45,8 +45,9 @@ final class ApiClient
                 'headers' => ['Accept' => 'application/json'],
                 'connect_timeout' => self::CONNECT_TIMEOUT_SECONDS,
                 // cURL, Guzzle's choice whenever the extension is there, applies this to the
-                // whole transfer. Without cURL it limits every single read, and the sink adds
-                // the deadline for the body.
+                // whole transfer. Without cURL, PHP's stream functions apply both timeouts to
+                // every single read; the sink then adds the deadline for the body, but headers
+                // that trickle in are not limited as a whole.
                 'timeout' => self::TIMEOUT_SECONDS,
                 'read_timeout' => self::TIMEOUT_SECONDS,
                 'http_errors' => false,
@@ -56,7 +57,11 @@ final class ApiClient
                 'sink' => $body,
             ]);
         } catch (GuzzleException $exception) {
-            throw $this->refused($body, $url) ?? new FeedException(FeedError::Unreachable, $url . ' - ' . $exception->getMessage(), $exception);
+            // A write the sink refused makes cURL abort, so the refusal is the better reason
+            $failure = $this->refused($body, $url)
+                ?? new FeedException(FeedError::Unreachable, $url . ' - ' . $exception->getMessage(), $exception);
+
+            throw $failure;
         }
 
         $status = $response->getStatusCode();
@@ -90,7 +95,7 @@ final class ApiClient
         return match ($body->refusal()) {
             null => null,
             FeedError::InvalidResponse => new FeedException(FeedError::InvalidResponse, "response from {$url} is larger than " . self::MAX_BODY_BYTES . ' bytes'),
-            default => new FeedException(FeedError::Unreachable, "{$url} took longer than " . self::TIMEOUT_SECONDS . ' seconds'),
+            FeedError::Unreachable => new FeedException(FeedError::Unreachable, "{$url} took longer than " . self::TIMEOUT_SECONDS . ' seconds'),
         };
     }
 
