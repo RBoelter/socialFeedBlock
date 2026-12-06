@@ -188,6 +188,48 @@ final class MastodonProviderTest extends TestCase
         self::assertSame('', $post->html);
     }
 
+    /**
+     * The first status of the fixture with some fields replaced.
+     *
+     * @param array<string, mixed> $fields
+     */
+    private function fetchStatusWith(array $fields): Post
+    {
+        $status = array_replace(json_decode(Fixture::json('mastodon-statuses.json'), true)[0], $fields);
+        $provider = $this->provider([new Response(200, [], json_encode([$status], JSON_THROW_ON_ERROR))]);
+
+        return $provider->fetch(new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15))[0];
+    }
+
+    #[Test]
+    public function aPostMarkedSensitiveWithoutAWarningTextShowsOnlyAGeneralWarning(): void
+    {
+        $post = $this->fetchStatusWith(['sensitive' => true, 'spoiler_text' => '']);
+
+        self::assertTrue($post->sensitive);
+        self::assertSame('', $post->html, 'the text must not be shown');
+        self::assertNull($post->contentWarning);
+    }
+
+    #[Test]
+    public function aPostMarkedSensitiveWithAWarningTextShowsThatText(): void
+    {
+        $post = $this->fetchStatusWith(['sensitive' => true, 'spoiler_text' => 'Spoilers']);
+
+        self::assertSame('Spoilers', $post->contentWarning);
+        self::assertFalse($post->sensitive, 'the own warning text is enough');
+        self::assertSame('', $post->html);
+    }
+
+    #[Test]
+    public function aPostNotMarkedSensitiveShowsItsText(): void
+    {
+        $post = $this->fetchStatusWith(['sensitive' => false, 'spoiler_text' => '']);
+
+        self::assertFalse($post->sensitive);
+        self::assertNotSame('', $post->html);
+    }
+
     #[Test]
     public function hostileMarkupIsNeutralisedAndTheAuthorNameFallsBackToTheUsername(): void
     {

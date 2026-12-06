@@ -51,7 +51,7 @@ Shown: the author's name and handle, the text with its links, the date, the coun
 
 Not shown, on purpose: avatars, images, videos and link previews. Showing them would make your visitors' browsers load files from the social network. A post with media says so and links to the original.
 
-Respected: the text of a Mastodon post behind a content warning is not shown, only the warning. Bluesky posts labelled as adult or graphic content, and posts of accounts that asked not to be shown to visitors who are not logged in, are left out.
+Respected: the text of a Mastodon post behind a content warning is not shown, only the warning and a link to the post. The same goes for a Mastodon post marked as sensitive without a warning text, and for a Bluesky post or account that moderation labelled with a warning: they show a general warning instead. Bluesky posts that moderation hid or labelled as adult or graphic content, and posts of accounts that asked not to be shown to visitors who are not logged in, are left out.
 
 ## Limits
 

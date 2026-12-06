@@ -128,6 +128,8 @@ final class MastodonProvider implements FeedProvider
 
         $emojiCodes = $this->emojiCodes($original, $author);
         $contentWarning = trim($this->withoutEmojiCodes(Payload::string($original, 'spoiler_text') ?? '', $emojiCodes));
+        // Marked sensitive without a warning text of its own: a general warning is shown instead
+        $sensitive = $contentWarning === '' && Payload::get($original, 'sensitive') === true;
 
         return new Post(
             authorName: $this->displayName($author, $emojiCodes),
@@ -135,7 +137,7 @@ final class MastodonProvider implements FeedProvider
             url: $url,
             createdAt: $createdAt,
             // Text behind a content warning is not shown, only linked to
-            html: $contentWarning === ''
+            html: $contentWarning === '' && !$sensitive
                 ? $this->sanitizer->clean($this->withoutEmojiCodes(Payload::string($original, 'content') ?? '', $emojiCodes))
                 : '',
             contentWarning: $contentWarning === '' ? null : $contentWarning,
@@ -143,7 +145,8 @@ final class MastodonProvider implements FeedProvider
             replyCount: Payload::count($original, 'replies_count'),
             repostCount: Payload::count($original, 'reblogs_count'),
             likeCount: Payload::count($original, 'favourites_count'),
-            hasMedia: Payload::items($original, 'media_attachments') !== []
+            hasMedia: Payload::items($original, 'media_attachments') !== [],
+            sensitive: $sensitive
         );
     }
 
