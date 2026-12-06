@@ -265,6 +265,26 @@ final class MastodonProviderTest extends TestCase
     }
 
     #[Test]
+    public function aWarningAndANameFullOfEmojiCodesNeedLittleMemory(): void
+    {
+        // Unlike the text, a warning and a name are not capped, so every colon of most of a response can start a code
+        $codes = str_repeat(':a', 150000);
+        $status = json_decode(Fixture::json('mastodon-statuses.json'), true)[0];
+        $before = memory_get_usage();
+        memory_reset_peak_usage();
+
+        $post = $this->fetchStatusWith([
+            'spoiler_text' => $codes,
+            'account' => ['display_name' => $codes] + $status['account'],
+            'emojis' => [['shortcode' => 'a']],
+        ]);
+
+        self::assertStringNotContainsString(':a:', $post->contentWarning);
+        self::assertStringNotContainsString(':a:', $post->authorName);
+        self::assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before);
+    }
+
+    #[Test]
     public function aPostWithMoreTextThanAnyServerAllowsIsSkippedBeforeItIsSanitised(): void
     {
         $statuses = json_decode(Fixture::json('mastodon-statuses.json'), true);

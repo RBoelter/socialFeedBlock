@@ -259,23 +259,28 @@ final class MastodonProvider implements FeedProvider
      * One pass over the text, however many codes there are: a hostile server
      * could send thousands, and replacing them one by one took seconds. Every
      * colon may start a code, also the one that ends the text before it, as in
-     * "10:30:code:".
+     * "10:30:code:". The colons are looked at one match at a time, as a list
+     * of every one of them in a warning or name of most of a response took
+     * more memory than PHP usually allows.
      *
      * @param array<string, true> $emojiCodes
      */
     private function withoutEmojiCodes(string $text, array $emojiCodes): string
     {
-        if ($emojiCodes === [] || !preg_match_all('/(?=(:[^:\s]+:))/', $text, $candidates, PREG_OFFSET_CAPTURE)) {
+        if ($emojiCodes === []) {
             return $text;
         }
 
         $result = '';
         $position = 0;
-        foreach ($candidates[1] as [$candidate, $offset]) {
+        $searchFrom = 0;
+        while (preg_match('/(?=(:[^:\s]+:))/', $text, $match, PREG_OFFSET_CAPTURE, $searchFrom)) {
+            [$candidate, $offset] = $match[1];
             if ($offset >= $position && isset($emojiCodes[$candidate])) {
                 $result .= substr($text, $position, $offset - $position);
                 $position = $offset + strlen($candidate);
             }
+            $searchFrom = $offset + 1;
         }
 
         return $result . substr($text, $position);
