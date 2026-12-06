@@ -395,6 +395,28 @@ final class BlueskyProviderTest extends TestCase
     }
 
     #[Test]
+    public function aNegationWithoutATimeWinsOverATimedLabel(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
+    public function aNegationAtTheSameTimeAsTheLabelCancelsIt(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00Z', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
     public function aNegationWinsWhenTheLabelHasNoTime(): void
     {
         $posts = $this->fetchLabelled([
@@ -430,7 +452,8 @@ final class BlueskyProviderTest extends TestCase
     #[DataProvider('incompleteNegations')]
     public function aNegationThatDoesNotNameItsLabellerAndSubjectCancelsNothing(array $negation): void
     {
-        $label = ['val' => '!hide', 'src' => $negation['src'], 'uri' => $negation['uri'] ?? self::LABELLED_POST];
+        // The label lacks the same part, so only the missing part can keep them apart
+        $label = ['val' => '!hide', 'src' => $negation['src'], 'uri' => array_key_exists('uri', $negation) ? $negation['uri'] : self::LABELLED_POST];
 
         self::assertSame([], $this->fetchLabelled([$label, $negation]));
     }

@@ -122,9 +122,10 @@ final class BlueskyProvider implements FeedProvider
     /**
      * The labels in effect on a post and on its author. A negation label
      * cancels the label of the same value that the same labeller put on the
-     * same subject, unless that label was put on again later. When either
-     * time is missing, the negation wins. A negation that does not name its
-     * labeller and its subject cancels nothing.
+     * same subject, unless that label was put on again later. Label and
+     * negation each count with their latest time; when either has no time at
+     * all, the negation wins. A negation that does not name its labeller and
+     * its subject cancels nothing.
      *
      * @param array<mixed> $post
      *
