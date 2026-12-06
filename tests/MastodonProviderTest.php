@@ -234,6 +234,35 @@ final class MastodonProviderTest extends TestCase
     }
 
     #[Test]
+    public function customEmojiCodesAreDroppedFromTheTextAndOtherColonsKept(): void
+    {
+        $post = $this->fetchStatusWith([
+            'content' => '<p>Open :oa: access :not_an_emoji: at 10:30:</p>',
+            'spoiler_text' => '',
+            'emojis' => [['shortcode' => 'oa'], ['shortcode' => '']],
+        ]);
+
+        self::assertSame('<p>Open  access :not_an_emoji: at 10:30:</p>', $post->html);
+    }
+
+    #[Test]
+    public function thousandsOfEmojiCodesTakeNoNoticeableTime(): void
+    {
+        $emojis = array_map(static fn (int $i): array => ['shortcode' => 'e' . $i], range(1, 8000));
+        $start = microtime(true);
+
+        $post = $this->fetchStatusWith([
+            // Colons that start no code are what made replacing code by code slow
+            'content' => '<p>' . str_repeat('a:b ', 50000) . ':e1:</p>',
+            'spoiler_text' => '',
+            'emojis' => $emojis,
+        ]);
+
+        self::assertStringNotContainsString(':e1:', $post->html);
+        self::assertLessThan(1.0, microtime(true) - $start);
+    }
+
+    #[Test]
     public function aPostMarkedSensitiveWithoutAWarningTextShowsOnlyAGeneralWarning(): void
     {
         $post = $this->fetchStatusWith(['sensitive' => true, 'spoiler_text' => '']);

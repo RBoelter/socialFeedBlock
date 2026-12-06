@@ -179,7 +179,7 @@ final class MastodonProvider implements FeedProvider
 
     /**
      * @param array<mixed> $author
-     * @param list<string> $emojiCodes
+     * @param array<string, true> $emojiCodes
      */
     private function displayName(array $author, array $emojiCodes): string
     {
@@ -220,7 +220,7 @@ final class MastodonProvider implements FeedProvider
      * @param array<mixed> $status
      * @param array<mixed> $account
      *
-     * @return list<string>
+     * @return array<string, true> every :shortcode: as a key
      */
     private function emojiCodes(array $status, array $account): array
     {
@@ -228,16 +228,29 @@ final class MastodonProvider implements FeedProvider
         foreach ([...Payload::items($status, 'emojis'), ...Payload::items($account, 'emojis')] as $emoji) {
             $code = Payload::string($emoji, 'shortcode');
             if ($code !== null && $code !== '') {
-                $codes[] = ':' . $code . ':';
+                $codes[':' . $code . ':'] = true;
             }
         }
 
         return $codes;
     }
 
-    /** @param list<string> $emojiCodes */
+    /**
+     * One pass over the text, however many codes there are: a hostile server
+     * could send thousands, and replacing them one by one took seconds.
+     *
+     * @param array<string, true> $emojiCodes
+     */
     private function withoutEmojiCodes(string $text, array $emojiCodes): string
     {
-        return $emojiCodes === [] ? $text : str_replace($emojiCodes, '', $text);
+        if ($emojiCodes === []) {
+            return $text;
+        }
+
+        return preg_replace_callback(
+            '/:[^:\s]+:/',
+            static fn (array $match): string => isset($emojiCodes[$match[0]]) ? '' : $match[0],
+            $text
+        ) ?? $text;
     }
 }
