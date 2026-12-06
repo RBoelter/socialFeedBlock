@@ -406,6 +406,19 @@ final class BlueskyProviderTest extends TestCase
     }
 
     #[Test]
+    public function aNegationWithoutATimeWinsEvenBesideAnEarlierTimedOne(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-01T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-02T10:00:00.000Z', 'neg' => true],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'cts' => '2026-12-03T10:00:00.000Z'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+    }
+
+    #[Test]
     public function aNegationAtTheSameTimeAsTheLabelCancelsIt(): void
     {
         $posts = $this->fetchLabelled([
@@ -444,6 +457,8 @@ final class BlueskyProviderTest extends TestCase
         return [
             'without a labeller' => [['val' => '!hide', 'src' => null, 'neg' => true]],
             'without a subject' => [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => null, 'neg' => true]],
+            'with an empty labeller' => [['val' => '!hide', 'src' => '', 'neg' => true]],
+            'with an empty subject' => [['val' => '!hide', 'src' => 'did:plc:labeler', 'uri' => '', 'neg' => true]],
         ];
     }
 

@@ -122,10 +122,10 @@ final class BlueskyProvider implements FeedProvider
     /**
      * The labels in effect on a post and on its author. A negation label
      * cancels the label of the same value that the same labeller put on the
-     * same subject, unless that label was put on again later. Label and
-     * negation each count with their latest time; when either has no time at
-     * all, the negation wins. A negation that does not name its labeller and
-     * its subject cancels nothing.
+     * same subject, unless that label was put on again later than every
+     * negation of it. A negation without a time always wins, and so does any
+     * negation of a label that has no time. A negation that does not name its
+     * labeller and its subject cancels nothing.
      *
      * @param array<mixed> $post
      *
@@ -135,20 +135,24 @@ final class BlueskyProvider implements FeedProvider
     {
         $applied = [];
         $negated = [];
+        $negatedWithoutTime = [];
         foreach ([...Payload::items($post, 'labels'), ...Payload::items($post, 'author', 'labels')] as $label) {
             $value = Payload::string($label, 'val');
             if ($value === null) {
                 continue;
             }
-            $source = Payload::string($label, 'src');
-            $subject = Payload::string($label, 'uri');
-            $key = implode("\n", [$source ?? '', $subject ?? '', $value]);
+            $source = Payload::string($label, 'src') ?? '';
+            $subject = Payload::string($label, 'uri') ?? '';
+            $key = implode("\n", [$source, $subject, $value]);
             $createdAt = Payload::date($label, 'cts');
             if (Payload::get($label, 'neg') === true) {
-                if ($source === null || $subject === null) {
+                if ($source === '' || $subject === '') {
                     continue;
                 }
                 $negated[$key] = self::later($negated[$key] ?? null, $createdAt);
+                if ($createdAt === null) {
+                    $negatedWithoutTime[$key] = true;
+                }
             } else {
                 $applied[$key] = [$value, self::later($applied[$key][1] ?? null, $createdAt)];
             }
@@ -156,8 +160,8 @@ final class BlueskyProvider implements FeedProvider
 
         $inEffect = array_filter(
             $applied,
-            fn (array $label, string $key): bool => !array_key_exists($key, $negated)
-                || ($label[1] !== null && $negated[$key] !== null && $label[1] > $negated[$key]),
+            static fn (array $label, string $key): bool => !array_key_exists($key, $negated)
+                || (!isset($negatedWithoutTime[$key]) && $label[1] !== null && $label[1] > $negated[$key]),
             ARRAY_FILTER_USE_BOTH
         );
 
