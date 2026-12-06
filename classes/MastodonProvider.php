@@ -246,20 +246,27 @@ final class MastodonProvider implements FeedProvider
 
     /**
      * One pass over the text, however many codes there are: a hostile server
-     * could send thousands, and replacing them one by one took seconds.
+     * could send thousands, and replacing them one by one took seconds. Every
+     * colon may start a code, also the one that ends the text before it, as in
+     * "10:30:code:".
      *
      * @param array<string, true> $emojiCodes
      */
     private function withoutEmojiCodes(string $text, array $emojiCodes): string
     {
-        if ($emojiCodes === []) {
+        if ($emojiCodes === [] || !preg_match_all('/(?=(:[^:\s]+:))/', $text, $candidates, PREG_OFFSET_CAPTURE)) {
             return $text;
         }
 
-        return preg_replace_callback(
-            '/:[^:\s]+:/',
-            static fn (array $match): string => isset($emojiCodes[$match[0]]) ? '' : $match[0],
-            $text
-        ) ?? $text;
+        $result = '';
+        $position = 0;
+        foreach ($candidates[1] as [$candidate, $offset]) {
+            if ($offset >= $position && isset($emojiCodes[$candidate])) {
+                $result .= substr($text, $position, $offset - $position);
+                $position = $offset + strlen($candidate);
+            }
+        }
+
+        return $result . substr($text, $position);
     }
 }

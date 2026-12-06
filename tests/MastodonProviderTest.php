@@ -237,12 +237,12 @@ final class MastodonProviderTest extends TestCase
     public function customEmojiCodesAreDroppedFromTheTextAndOtherColonsKept(): void
     {
         $post = $this->fetchStatusWith([
-            'content' => '<p>Open :oa: access :not_an_emoji: at 10:30:</p>',
+            'content' => '<p>Open :oa: access :not_an_emoji: at 10:30:oa: and :oa::oa:</p>',
             'spoiler_text' => '',
             'emojis' => [['shortcode' => 'oa'], ['shortcode' => '']],
         ]);
 
-        self::assertSame('<p>Open  access :not_an_emoji: at 10:30:</p>', $post->html);
+        self::assertSame('<p>Open  access :not_an_emoji: at 10:30 and </p>', $post->html);
     }
 
     #[Test]
