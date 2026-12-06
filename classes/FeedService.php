@@ -107,6 +107,7 @@ final class FeedService
      * Fetches the feed now, whatever the cache holds, and caches the result.
      *
      * @throws FeedException when the feed cannot be fetched
+     * @throws LogicException when the network has no provider, a programming error
      *
      * @return list<Post>
      */
@@ -123,7 +124,7 @@ final class FeedService
         return $posts;
     }
 
-    /** Whether a failed refresh of the feed keeps the network alone for the moment. */
+    /** Whether a failed refresh of the feed leaves the network alone for the moment. */
     private function backingOff(string $key): bool
     {
         return $this->cache->has($key . self::FAILED_SUFFIX);

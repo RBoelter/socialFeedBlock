@@ -59,7 +59,7 @@ final class HtmlSanitizer
         // The definition cache would write to disk; sanitising only happens on a
         // cache miss of the feed, so building the definition each time is cheap.
         $config->set('Cache.DefinitionImpl', null);
-        // A raw definition can only be had under an id of its own
+        // Asking for the raw definition this way needs an id of its own
         $config->set('URI.DefinitionID', 'socialFeedBlock');
         $definition = $config->maybeGetRawURIDefinition()
             ?? throw new LogicException('The link rules of the sanitiser were built before they could be extended');

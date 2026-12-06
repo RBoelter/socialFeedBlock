@@ -188,7 +188,7 @@ final class MastodonProvider implements FeedProvider
             authorHandle: $this->handle($author, $url),
             url: $url,
             createdAt: $createdAt,
-            // Text behind a content warning is not shown, only linked to
+            // Text behind a content warning or marked sensitive is not shown, only linked to
             html: $contentWarning === '' && !$sensitive
                 ? $this->sanitizer->clean($this->withoutEmojiCodes($content, $emojiCodes))
                 : '',
