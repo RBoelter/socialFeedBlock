@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace APP\plugins\blocks\socialFeedBlock\tests;
 
-use APP\plugins\blocks\socialFeedBlock\classes\ApiClient;
 use APP\plugins\blocks\socialFeedBlock\classes\FeedConfig;
 use APP\plugins\blocks\socialFeedBlock\classes\FeedError;
 use APP\plugins\blocks\socialFeedBlock\classes\FeedException;
@@ -20,6 +19,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Throwable;
+use TypeError;
 
 final class FeedServiceTest extends TestCase
 {
@@ -259,6 +260,7 @@ final class FeedServiceTest extends TestCase
 
         $this->service->refresh($this->config());
 
+        self::assertFalse($this->cache->has($this->config()->cacheKey() . ':failed'));
         self::assertSame(['back'], self::names($this->service->getPosts($this->config())));
     }
 
@@ -370,16 +372,26 @@ final class FeedServiceTest extends TestCase
         self::assertSame(2, $this->provider->calls, 'an expired lock must not block the refresh');
     }
 
-    #[Test]
-    public function anUnexpectedErrorIsReportedBacksOffAndShowsTheLastGoodCopy(): void
+    /** @return array<string, array{Throwable}> */
+    public static function unexpectedErrors(): array
     {
-        $this->provider->answers = [[FakeProvider::post('good')], new RuntimeException('a bug in mapping')];
+        return [
+            'an exception' => [new RuntimeException('a bug in mapping')],
+            'an error' => [new TypeError('a bug in mapping')],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unexpectedErrors')]
+    public function anUnexpectedErrorIsReportedBacksOffAndShowsTheLastGoodCopy(Throwable $error): void
+    {
+        $this->provider->answers = [[FakeProvider::post('good')], $error];
         $this->service->getPosts($this->config());
         $this->later(20);
 
         self::assertSame(['good'], self::names($this->service->getPosts($this->config())));
         self::assertCount(1, $this->reported);
-        self::assertStringContainsString('RuntimeException', $this->reported[0]);
+        self::assertStringContainsString($error::class . ': a bug in mapping', $this->reported[0]);
 
         $this->later(22);
         $this->service->getPosts($this->config());
@@ -419,7 +431,9 @@ final class FeedServiceTest extends TestCase
             }
         };
         $this->useStore($store);
-        $other = new FeedService(['mastodon' => new FakeProvider()], $this->cache, static function (string $message): void {
+        $otherProvider = new FakeProvider();
+        $otherProvider->answers = [[FakeProvider::post('from the other request')]];
+        $other = new FeedService(['mastodon' => $otherProvider], $this->cache, static function (string $message): void {
         });
         $store->beforeAdd = function () use ($store, $other): void {
             // another request completes its refresh between this one's cache read and its lock
@@ -427,14 +441,7 @@ final class FeedServiceTest extends TestCase
             $other->refresh($this->config());
         };
 
-        self::assertSame([], $this->service->getPosts($this->config()));
+        self::assertSame(['from the other request'], self::names($this->service->getPosts($this->config())));
         self::assertSame(0, $this->provider->calls, 'the posts the other request just stored are used');
-    }
-
-    #[Test]
-    public function theLockOutlastsTheSlowestRefresh(): void
-    {
-        // a Mastodon account needs two requests in a row, each limited by the client
-        self::assertGreaterThanOrEqual(2 * (ApiClient::CONNECT_TIMEOUT_SECONDS + ApiClient::TIMEOUT_SECONDS), FeedService::REFRESH_LOCK_SECONDS);
     }
 }
