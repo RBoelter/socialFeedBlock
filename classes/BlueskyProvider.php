@@ -118,8 +118,9 @@ final class BlueskyProvider implements FeedProvider
     }
 
     /**
-     * The labels of a post and of its author. A negation label only cancels
-     * an earlier label, so it does not count.
+     * The labels in effect on a post and on its author. A negation label
+     * cancels the label of the same value that the same labeller put on the
+     * same subject.
      *
      * @param array<mixed> $post
      *
@@ -127,15 +128,22 @@ final class BlueskyProvider implements FeedProvider
      */
     private function labels(array $post): array
     {
-        $values = [];
+        $applied = [];
+        $negated = [];
         foreach ([...Payload::items($post, 'labels'), ...Payload::items($post, 'author', 'labels')] as $label) {
             $value = Payload::string($label, 'val');
-            if ($value !== null && Payload::get($label, 'neg') !== true) {
-                $values[] = $value;
+            if ($value === null) {
+                continue;
+            }
+            $source = implode(' ', [Payload::string($label, 'src') ?? '', Payload::string($label, 'uri') ?? '', $value]);
+            if (Payload::get($label, 'neg') === true) {
+                $negated[$source] = true;
+            } else {
+                $applied[$source] = $value;
             }
         }
 
-        return $values;
+        return array_values(array_diff_key($applied, $negated));
     }
 
     /**

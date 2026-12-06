@@ -295,7 +295,42 @@ final class BlueskyProviderTest extends TestCase
     }
 
     #[Test]
-    public function aNegationLabelDoesNotHideOrWarn(): void
+    public function everyLabelForAdultOrGraphicContentHidesThePost(): void
+    {
+        foreach (['!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore'] as $value) {
+            self::assertSame([], $this->fetchLabelled([['val' => $value, 'src' => 'did:plc:labeler']]), $value . ' on the post');
+            self::assertSame([], $this->fetchLabelled([], [['val' => $value, 'src' => 'did:plc:labeler']]), $value . ' on the account');
+        }
+    }
+
+    #[Test]
+    public function aNegationLabelCancelsTheLabelItNegates(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:labeler'],
+            ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
+            ['val' => '!warn', 'src' => 'did:plc:labeler'],
+            ['val' => '!warn', 'src' => 'did:plc:labeler', 'neg' => true],
+        ]);
+
+        self::assertCount(1, $posts);
+        self::assertFalse($posts[0]->sensitive);
+        self::assertSame('The labelled text', $posts[0]->html);
+    }
+
+    #[Test]
+    public function aNegationLabelOnlyCancelsTheLabelOfTheSameLabeller(): void
+    {
+        $posts = $this->fetchLabelled([
+            ['val' => '!hide', 'src' => 'did:plc:moderation'],
+            ['val' => '!hide', 'src' => 'did:plc:someoneelse', 'neg' => true],
+        ]);
+
+        self::assertSame([], $posts);
+    }
+
+    #[Test]
+    public function aNegationLabelAloneDoesNotHideOrWarn(): void
     {
         $posts = $this->fetchLabelled([
             ['val' => '!hide', 'src' => 'did:plc:labeler', 'neg' => true],
