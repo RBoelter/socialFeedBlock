@@ -10,6 +10,7 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -92,5 +93,30 @@ final class ApiClientDeadlineTest extends TestCase
         self::assertLessThan(ApiClient::TIMEOUT_SECONDS + self::SLACK_SECONDS, $seconds);
         self::assertNotNull($failure, 'a request cut off by the time limit must fail');
         self::assertSame(FeedError::Unreachable, $failure->getError());
+    }
+
+    /** @return iterable<string, array{string, FeedError}> */
+    public static function bodiesOfAnnouncedLength(): iterable
+    {
+        yield 'trickling in' => ['trickle-sized-body', FeedError::Unreachable];
+        yield 'without end' => ['endless-sized-body', FeedError::InvalidResponse];
+    }
+
+    /**
+     * Guzzle's stream handler copies a body of announced length until that
+     * length is reached; up to guzzlehttp/psr7 2.10, as shipped with OJS 3.5.0-0
+     * to 3.5.0-4, it went on copying after the sink had refused a write.
+     */
+    #[Test]
+    #[DataProvider('bodiesOfAnnouncedLength')]
+    public function withoutCurlABodyOfAnnouncedLengthStillEndsAtTheLimits(string $mode, FeedError $error): void
+    {
+        $http = new Client(['handler' => HandlerStack::create(new StreamHandler())]);
+
+        [$failure, $seconds] = $this->request($mode, $http);
+
+        self::assertLessThan(ApiClient::TIMEOUT_SECONDS + self::SLACK_SECONDS, $seconds);
+        self::assertNotNull($failure, 'a request cut off by a limit must fail');
+        self::assertSame($error, $failure->getError());
     }
 }

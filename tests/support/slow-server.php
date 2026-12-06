@@ -10,6 +10,10 @@
  * - trickle-headers: the status line, then one byte of a header every half
  *                    second for 30 seconds
  * - endless-body:    the headers, then body bytes as fast as possible, forever
+ *
+ * With "-sized" before "-body", the headers announce a Content-Length: 1000
+ * bytes for the trickling body, 1 GiB for the endless one. Older Guzzle
+ * versions copy a body of announced length differently from one without.
  */
 
 declare(strict_types=1);
@@ -51,7 +55,9 @@ while ($connection = @stream_socket_accept($server, 60)) {
 
     switch ($mode) {
         case 'trickle-body':
-            fwrite($connection, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n[");
+        case 'trickle-sized-body':
+            $length = $mode === 'trickle-sized-body' ? "Content-Length: 1000\r\n" : '';
+            fwrite($connection, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{$length}Connection: close\r\n\r\n[");
             if (trickle($connection, ' ', 30)) {
                 fwrite($connection, ']');
             }
@@ -63,7 +69,9 @@ while ($connection = @stream_socket_accept($server, 60)) {
             }
             break;
         case 'endless-body':
-            fwrite($connection, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n[");
+        case 'endless-sized-body':
+            $length = $mode === 'endless-sized-body' ? "Content-Length: 1073741824\r\n" : '';
+            fwrite($connection, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{$length}Connection: close\r\n\r\n[");
             $chunk = str_repeat(' ', 65536);
             while (@fwrite($connection, $chunk) !== false && !feof($connection)) {
             }

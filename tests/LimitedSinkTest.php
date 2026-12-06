@@ -8,6 +8,7 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedError;
 use APP\plugins\blocks\socialFeedBlock\classes\LimitedSink;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class LimitedSinkTest extends TestCase
 {
@@ -52,14 +53,21 @@ final class LimitedSinkTest extends TestCase
     }
 
     #[Test]
-    public function afterARefusalEveryWriteIsRefusedForTheFirstReason(): void
+    public function aWriteAfterARefusalThrowsAndKeepsTheFirstReason(): void
     {
         // Half a second leaves a busy machine time for the first write before the deadline
         $sink = $this->sink(10, 0.5);
-        $sink->write('12345678901');
+        self::assertSame(0, $sink->write('12345678901'));
         usleep(600000);
 
-        self::assertSame(0, $sink->write('1'), 'a smaller write must not be accepted after a refusal');
+        $thrown = null;
+        try {
+            $sink->write('1');
+        } catch (RuntimeException $exception) {
+            $thrown = $exception;
+        }
+
+        self::assertNotNull($thrown, 'a write after a refusal must throw, so a copy loop that ignores the refusal stops');
         self::assertSame(FeedError::InvalidResponse, $sink->refusal(), 'the deadline must not replace the first reason');
         self::assertSame('', (string) $sink);
     }
