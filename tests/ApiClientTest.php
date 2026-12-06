@@ -185,14 +185,27 @@ final class ApiClientTest extends TestCase
     }
 
     /**
+     * Many tiny arrays are the costliest JSON to decode, the more so when they
+     * are nested as deep as the depth limit allows.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function costlyJson(): array
+    {
+        return [
+            'flat arrays' => ['[1],'],
+            'nested arrays' => [str_repeat('[', 30) . '1' . str_repeat(']', 30) . ','],
+        ];
+    }
+
+    /**
      * The limit has to keep a hostile body below PHP's usual memory_limit of
-     * 128M together with the rest of a page view, which measured about 6 MB;
-     * many tiny arrays are the costliest JSON to decode.
+     * 128M together with the rest of a page view, which measured about 6 MB.
      */
     #[Test]
-    public function decodingTheLargestAcceptedBodyStaysFarBelowTheUsualMemoryLimit(): void
+    #[DataProvider('costlyJson')]
+    public function decodingTheLargestAcceptedBodyStaysFarBelowTheUsualMemoryLimit(string $element): void
     {
-        $element = '[1],';
         $body = '[' . rtrim(str_repeat($element, intdiv(ApiClient::MAX_BODY_BYTES - 2, strlen($element))), ',') . ']';
         $client = $this->client([new Response(200, [], $body)]);
         $before = memory_get_usage();
@@ -201,6 +214,6 @@ final class ApiClientTest extends TestCase
         $data = $client->getJson('https://example.social/x');
 
         self::assertNotEmpty($data);
-        self::assertLessThan(80 * 1024 * 1024, memory_get_peak_usage() - $before);
+        self::assertLessThan(96 * 1024 * 1024, memory_get_peak_usage() - $before);
     }
 }

@@ -249,7 +249,7 @@ final class MastodonProviderTest extends TestCase
     public function tensOfThousandsOfEmojiCodesTakeNoNoticeableTime(): void
     {
         // As many codes and as long a text as a response may carry; replacing code by code took over two seconds
-        $emojis = array_map(static fn (int $i): array => ['shortcode' => 'e' . $i], range(1, 36000));
+        $emojis = array_map(static fn (int $i): array => ['shortcode' => 'e' . $i], range(1, 28000));
         $start = microtime(true);
 
         $post = $this->fetchStatusWith([

@@ -21,11 +21,12 @@ final class ApiClient
     public const TIMEOUT_SECONDS = 5;
 
     /**
-     * 1 MiB. The largest real page of posts measured was about 340 KB (40
-     * Mastodon posts, many of them boosts). Decoded JSON can take 60 times the
-     * memory of its text, so a hostile body this large stays near 65 MB.
+     * 768 KiB. The largest real page of posts measured was about 340 KB (40
+     * Mastodon posts, many of them boosts). Deeply nested JSON takes about 100
+     * times the memory of its text to decode, so a hostile body this large
+     * stays near 80 MB.
      */
-    public const MAX_BODY_BYTES = 1048576;
+    public const MAX_BODY_BYTES = 786432;
 
     private const MAX_JSON_DEPTH = 32;
 
