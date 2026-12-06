@@ -384,7 +384,46 @@ final class MastodonProviderTest extends TestCase
     }
 
     #[Test]
-    public function aFailedStatusRequestDropsTheCachedAccountId(): void
+    public function theCachedAccountIdIgnoresTheLetterCaseOfTheAccount(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $sameAccount = new FeedConfig('mastodon', 'account', 'ExampleJournal', 'mastodon.example', 5, false, false, 15);
+        $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($sameAccount);
+
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function aCachedAccountIdThatIsNotANumberIsLookedUpAgain(): void
+    {
+        $store = new class () extends ArrayStore {
+            /** @var list<string> */
+            public array $keys = [];
+
+            public function put($key, $value, $seconds)
+            {
+                $this->keys[] = $key;
+
+                return parent::put($key, $value, $seconds);
+            }
+        };
+        $cache = new Repository($store);
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+        $cache->put($store->keys[0], '../../admin', MastodonProvider::ACCOUNT_ID_LIFETIME_SECONDS);
+
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        self::assertStringContainsString('/accounts/lookup', $this->requestUri(0));
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(1));
+    }
+
+    #[Test]
+    public function aStatusRequestForAnUnknownAccountDropsTheCachedAccountId(): void
     {
         $cache = new Repository(new ArrayStore());
         $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
