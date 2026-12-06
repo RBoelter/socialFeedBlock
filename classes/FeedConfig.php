@@ -69,7 +69,7 @@ final class FeedConfig
             $this->postCount,
             $this->excludeReplies,
             $this->excludeReposts,
-            // An account feed is the same whatever the flag says
+            // Only a hashtag timeline uses the flag
             $this->source === self::SOURCE_HASHTAG ? $this->localOnly : null,
         ], JSON_THROW_ON_ERROR);
 
