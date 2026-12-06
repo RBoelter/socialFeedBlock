@@ -55,8 +55,9 @@ final class FeedConfig
      * Identifies the fetched content: two configurations that would fetch the
      * same posts share a key, and changing any setting that alters the result
      * changes the key, so a settings change never serves stale content. The
-     * cache lifetime is left out on purpose, it does not alter the content,
-     * and so is the local-only flag for every source but a hashtag.
+     * cache lifetime is left out on purpose, as it does not alter the content.
+     * So is the local-only flag for every source but a hashtag, the only one
+     * it applies to.
      */
     public function cacheKey(): string
     {
@@ -68,6 +69,7 @@ final class FeedConfig
             $this->postCount,
             $this->excludeReplies,
             $this->excludeReposts,
+            // An account feed is the same whatever the flag says
             $this->source === self::SOURCE_HASHTAG ? $this->localOnly : null,
         ], JSON_THROW_ON_ERROR);
 
