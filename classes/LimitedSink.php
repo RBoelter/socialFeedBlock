@@ -18,8 +18,8 @@ final class LimitedSink implements StreamInterface
 {
     use StreamDecoratorTrait;
 
-    /** @var StreamInterface the decorated stream, which the trait expects under this name */
-    private $stream;
+    /** The decorated stream, which the trait expects under this name. */
+    private readonly StreamInterface $stream;
 
     private ?FeedError $refusal = null;
 
@@ -30,8 +30,12 @@ final class LimitedSink implements StreamInterface
         $this->stream = Utils::streamFor(Utils::tryFopen('php://temp', 'r+'));
     }
 
+    /** Once a write is refused, every later one is refused too, for the same reason. */
     public function write(string $string): int
     {
+        if ($this->refusal !== null) {
+            return 0;
+        }
         if (microtime(true) > $this->deadline) {
             $this->refusal = FeedError::Unreachable;
 

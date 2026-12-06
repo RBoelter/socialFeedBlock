@@ -50,4 +50,16 @@ final class LimitedSinkTest extends TestCase
         self::assertSame('', (string) $sink);
         self::assertSame(FeedError::Unreachable, $sink->refusal());
     }
+
+    #[Test]
+    public function afterARefusalEveryWriteIsRefusedForTheFirstReason(): void
+    {
+        $sink = $this->sink(10, 0.05);
+        $sink->write('12345678901');
+        usleep(100000);
+
+        self::assertSame(0, $sink->write('1'), 'a smaller write must not be accepted after a refusal');
+        self::assertSame(FeedError::InvalidResponse, $sink->refusal(), 'the deadline must not replace the first reason');
+        self::assertSame('', (string) $sink);
+    }
 }
