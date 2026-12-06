@@ -45,10 +45,24 @@ final class FeedConfigTest extends TestCase
             $this->mastodon(excludeReplies: true)->cacheKey(),
             (new FeedConfig('mastodon', 'account', 'PublicKnowledgeProject', 'other.social', 5, false, false, 15))->cacheKey(),
             (new FeedConfig('mastodon', 'account', 'PublicKnowledgeProject', 'mastodon.social', 5, false, true, 15))->cacheKey(),
-            (new FeedConfig('mastodon', 'account', 'PublicKnowledgeProject', 'mastodon.social', 5, false, false, 15, false))->cacheKey(),
+            (new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.social', 5, false, false, 15, true))->cacheKey(),
+            (new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.social', 5, false, false, 15, false))->cacheKey(),
         ];
 
         self::assertCount(count($keys), array_unique($keys));
+    }
+
+    #[Test]
+    public function theCacheKeyIgnoresTheLocalOnlyFlagWhereItChangesNothing(): void
+    {
+        self::assertSame(
+            $this->mastodon()->cacheKey(),
+            (new FeedConfig('mastodon', 'account', 'PublicKnowledgeProject', 'mastodon.social', 5, false, false, 15, false))->cacheKey()
+        );
+        self::assertSame(
+            (new FeedConfig('bluesky', 'author', 'pkp.sfu.ca', null, 5, false, false, 15, true))->cacheKey(),
+            (new FeedConfig('bluesky', 'author', 'pkp.sfu.ca', null, 5, false, false, 15, false))->cacheKey()
+        );
     }
 
     #[Test]
