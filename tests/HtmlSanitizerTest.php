@@ -87,6 +87,7 @@ final class HtmlSanitizerTest extends TestCase
         yield 'link into the journal itself' => ['<a href="/index.php/journal/login/signOut">a</a>', '<a>a</a>'];
         yield 'relative link' => ['<a href="page.html">a</a>', '<a>a</a>'];
         yield 'link without a scheme' => ['<a href="//other.example/x">a</a>', '<a>a</a>'];
+        yield 'link without a host' => ['<a href="https:///index.php/journal/login/signOut">a</a>', '<a>a</a>'];
         yield 'image with an error handler' => ['<img src=x onerror=alert(1)>b', 'b'];
         yield 'svg' => ['<svg onload="alert(1)"><circle/></svg>t', 't'];
         yield 'an unclosed tag' => ['<p><strong>a', '<p><strong>a</strong></p>'];
