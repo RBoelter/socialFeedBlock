@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace APP\plugins\blocks\socialFeedBlock\classes;
 
+use Illuminate\Contracts\Cache\Repository;
+
 /**
  * Posts from a Mastodon server, through its public API: no account, no key.
  *
@@ -20,9 +22,18 @@ final class MastodonProvider implements FeedProvider
      */
     private const OVERFETCH_FACTOR = 2;
 
+    /**
+     * An account's id is looked up once a day, not before every refresh: it
+     * saves one of the two requests that a refresh of an account needs.
+     */
+    public const ACCOUNT_ID_LIFETIME_SECONDS = 86400;
+
+    private const ACCOUNT_ID_KEY = 'socialFeedBlock:mastodonAccountId:';
+
     public function __construct(
         private readonly ApiClient $api,
-        private readonly HtmlSanitizer $sanitizer
+        private readonly HtmlSanitizer $sanitizer,
+        private readonly Repository $cache
     ) {
     }
 
@@ -33,11 +44,7 @@ final class MastodonProvider implements FeedProvider
 
         $statuses = $config->source === FeedConfig::SOURCE_HASHTAG
             ? $this->api->getJson($base . '/timelines/tag/' . rawurlencode($config->target), ['limit' => $limit])
-            : $this->api->getJson($base . '/accounts/' . $this->accountId($base, $config) . '/statuses', [
-                'limit' => $limit,
-                'exclude_replies' => $config->excludeReplies ? 'true' : 'false',
-                'exclude_reblogs' => $config->excludeReposts ? 'true' : 'false',
-            ]);
+            : $this->accountStatuses($base, $config, $limit);
 
         return PostList::collect(
             $statuses,
@@ -46,8 +53,38 @@ final class MastodonProvider implements FeedProvider
         );
     }
 
+    /**
+     * @throws FeedException
+     *
+     * @return array<mixed>
+     */
+    private function accountStatuses(string $base, FeedConfig $config, int $limit): array
+    {
+        $key = self::ACCOUNT_ID_KEY . sha1($config->instance . '/' . strtolower($config->target));
+        $cachedId = $this->cache->get($key);
+        if (is_string($cachedId) && ctype_digit($cachedId)) {
+            $id = $cachedId;
+        } else {
+            $id = $this->lookUpAccountId($base, $config);
+            $this->cache->put($key, $id, self::ACCOUNT_ID_LIFETIME_SECONDS);
+        }
+
+        try {
+            return $this->api->getJson($base . '/accounts/' . $id . '/statuses', [
+                'limit' => $limit,
+                'exclude_replies' => $config->excludeReplies ? 'true' : 'false',
+                'exclude_reblogs' => $config->excludeReposts ? 'true' : 'false',
+            ]);
+        } catch (FeedException $exception) {
+            // The account may be gone or have a new id: look it up again next time
+            $this->cache->forget($key);
+
+            throw $exception;
+        }
+    }
+
     /** @throws FeedException */
-    private function accountId(string $base, FeedConfig $config): string
+    private function lookUpAccountId(string $base, FeedConfig $config): string
     {
         $account = $this->api->getJson($base . '/accounts/lookup', ['acct' => $config->target]);
         $id = Payload::string($account, 'id');

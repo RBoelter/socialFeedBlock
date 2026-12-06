@@ -11,6 +11,7 @@ use APP\plugins\blocks\socialFeedBlock\classes\FeedService;
 use APP\plugins\blocks\socialFeedBlock\classes\Post;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Store;
 use Illuminate\Support\Carbon;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,8 +34,13 @@ final class FeedServiceTest extends TestCase
     protected function setUp(): void
     {
         Carbon::setTestNow(self::START);
+        $this->useStore(new ArrayStore());
+    }
+
+    private function useStore(Store $store): void
+    {
         $this->provider = new FakeProvider();
-        $this->cache = new Repository(new ArrayStore());
+        $this->cache = new Repository($store);
         $this->reported = [];
         $this->service = new FeedService(
             ['mastodon' => $this->provider],
@@ -280,5 +286,84 @@ final class FeedServiceTest extends TestCase
         $this->expectException(LogicException::class);
 
         $service->getPosts($this->config());
+    }
+
+    private function lockKey(): string
+    {
+        return $this->config()->cacheKey() . ':refreshing';
+    }
+
+    #[Test]
+    public function whileOneRequestRefreshesTheOthersGetTheLastGoodCopyAtOnce(): void
+    {
+        $this->provider->answers = [[FakeProvider::post('good')], [FakeProvider::post('new')]];
+        $this->service->getPosts($this->config());
+        $this->later(20);
+
+        $servedMeanwhile = null;
+        $this->provider->whileFetching = function () use (&$servedMeanwhile): void {
+            $this->provider->whileFetching = null;
+            $servedMeanwhile = $this->service->getPosts($this->config());
+        };
+
+        self::assertSame(['new'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(['good'], self::names($servedMeanwhile));
+        self::assertSame(2, $this->provider->calls, 'the request that arrived meanwhile must not fetch too');
+    }
+
+    #[Test]
+    public function whileTheFirstFetchRunsTheOthersGetAnEmptyList(): void
+    {
+        $this->provider->answers = [[FakeProvider::post('first')]];
+
+        $servedMeanwhile = null;
+        $this->provider->whileFetching = function () use (&$servedMeanwhile): void {
+            $this->provider->whileFetching = null;
+            $servedMeanwhile = $this->service->getPosts($this->config());
+        };
+
+        self::assertSame(['first'], self::names($this->service->getPosts($this->config())));
+        self::assertSame([], $servedMeanwhile);
+        self::assertSame(1, $this->provider->calls);
+    }
+
+    #[Test]
+    public function theLockIsReleasedAfterASuccessAndAfterAFailure(): void
+    {
+        $this->provider->answers = [[FakeProvider::post('good')], new FeedException(FeedError::ServerError, 'HTTP 503')];
+
+        $this->service->getPosts($this->config());
+        self::assertFalse($this->cache->has($this->lockKey()), 'after a success');
+
+        $this->later(20);
+        $this->service->getPosts($this->config());
+        self::assertFalse($this->cache->has($this->lockKey()), 'after a failure');
+    }
+
+    /** @return iterable<string, array{0: Store}> */
+    public static function stores(): iterable
+    {
+        yield 'a store whose add() checks the expiry' => [new ArrayStore()];
+        yield 'a store whose add() ignores the expiry, like the opcache store' => [new OpcacheLikeStore()];
+    }
+
+    #[Test]
+    #[DataProvider('stores')]
+    public function aLockLeftBehindByACrashedRequestOnlyBlocksUntilItExpires(Store $store): void
+    {
+        $this->useStore($store);
+        $this->provider->answers = [[FakeProvider::post('good')], [FakeProvider::post('new')]];
+        $this->service->getPosts($this->config());
+        $this->later(20);
+        // a request that died while it held the lock
+        $this->cache->put($this->lockKey(), true, FeedService::REFRESH_LOCK_SECONDS);
+
+        self::assertSame(['good'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(1, $this->provider->calls, 'the lock is respected while it is valid');
+
+        Carbon::setTestNow(Carbon::parse(self::START)->addMinutes(20)->addSeconds(FeedService::REFRESH_LOCK_SECONDS + 1));
+
+        self::assertSame(['new'], self::names($this->service->getPosts($this->config())));
+        self::assertSame(2, $this->provider->calls, 'an expired lock must not block the refresh');
     }
 }

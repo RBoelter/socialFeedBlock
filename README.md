@@ -12,12 +12,13 @@ Your **server** fetches the posts, caches them and renders plain HTML. Your visi
 - no cookie is set,
 - no visitor address reaches the social network.
 
-The block is also safe to leave on: a slow or unreachable network never slows your pages, because a copy of the last posts is shown instead, and after a failure the network is left alone for a few minutes.
+The block is also safe to leave on. When the posts are due for a refresh, one page view fetches them and waits for the network, at most ten seconds; every other page view meanwhile shows the last posts at once. When the network cannot be reached, the last posts stay on display and the network is left alone for a few minutes.
 
 ## Requirements
 
 - OJS 3.5 (this plugin has no 3.4 version) and PHP 8.2 or newer
 - your server must be able to make outgoing HTTPS requests to the network you choose
+- PHP's cURL extension is recommended: without it, a server that sends its answer very slowly can hold the page view that refreshes the posts for longer
 
 ## Installation
 

@@ -11,6 +11,9 @@ use APP\plugins\blocks\socialFeedBlock\classes\HtmlSanitizer;
 use APP\plugins\blocks\socialFeedBlock\classes\MastodonProvider;
 use APP\plugins\blocks\socialFeedBlock\classes\Post;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -19,12 +22,20 @@ final class MastodonProviderTest extends TestCase
     /** @var array<int, array<string, mixed>> */
     private array $history = [];
 
-    /** @param list<Response> $responses */
-    private function provider(array $responses): MastodonProvider
+    /**
+     * @param list<Response> $responses
+     * @param ?Repository $cache shared between providers to test what they cache; a new, empty one by default
+     */
+    private function provider(array $responses, ?Repository $cache = null): MastodonProvider
     {
         $this->history = [];
 
-        return new MastodonProvider(Fixture::client($responses, $this->history), new HtmlSanitizer());
+        return new MastodonProvider(Fixture::client($responses, $this->history), new HtmlSanitizer(), $cache ?? new Repository(new ArrayStore()));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
     }
 
     private function account(int $postCount = 5, bool $excludeReplies = false, bool $excludeReposts = false): FeedConfig
@@ -257,5 +268,63 @@ final class MastodonProviderTest extends TestCase
         } catch (FeedException $exception) {
             self::assertSame(FeedError::AuthRequired, $exception->getError());
         }
+    }
+
+    #[Test]
+    public function theAccountIdIsLookedUpOnceADay(): void
+    {
+        Carbon::setTestNow('2026-12-06 12:00:00');
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $posts = $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($this->account());
+
+        self::assertNotSame([], $posts);
+        self::assertCount(1, $this->history, 'the second refresh needs no lookup');
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(0));
+
+        Carbon::setTestNow(Carbon::parse('2026-12-06 12:00:00')->addSeconds(MastodonProvider::ACCOUNT_ID_LIFETIME_SECONDS + 1));
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        self::assertStringContainsString('/accounts/lookup', $this->requestUri(0), 'a day later it is looked up again');
+    }
+
+    #[Test]
+    public function aCachedAccountIdIsOnlyUsedForTheSameServerAndAccount(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $other = new FeedConfig('mastodon', 'account', 'otherjournal', 'mastodon.example', 5, false, false, 15);
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($other);
+        self::assertStringContainsString('/accounts/lookup?acct=otherjournal', $this->requestUri(0));
+
+        $otherServer = new FeedConfig('mastodon', 'account', 'examplejournal', 'other.example', 5, false, false, 15);
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($otherServer);
+        self::assertSame('https://other.example/api/v1/accounts/lookup?acct=examplejournal', $this->requestUri(0));
+    }
+
+    #[Test]
+    public function aFailedStatusRequestDropsTheCachedAccountId(): void
+    {
+        $cache = new Repository(new ArrayStore());
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        try {
+            $this->provider([new Response(404, [], '{"error":"Record not found"}')], $cache)->fetch($this->account());
+            self::fail('a FeedException was expected');
+        } catch (FeedException $exception) {
+            self::assertSame(FeedError::NotFound, $exception->getError());
+        }
+
+        $this->provider([Fixture::response('mastodon-account-lookup.json'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+        self::assertStringContainsString('/accounts/lookup', $this->requestUri(0), 'the account is looked up again');
     }
 }
