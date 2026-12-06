@@ -99,6 +99,8 @@ final class PayloadTest extends TestCase
         self::assertNull(Payload::date(['at' => 'not a date'], 'at'));
         self::assertNull(Payload::date(['at' => 12345], 'at'));
         self::assertNull(Payload::date([], 'at'));
+        self::assertNull(Payload::date(['at' => ''], 'at'), 'PHP reads an empty text as now');
+        self::assertNull(Payload::date(['at' => '   '], 'at'));
     }
 
     #[Test]
@@ -113,6 +115,7 @@ final class PayloadTest extends TestCase
     {
         return [
             'five-digit year from a timestamp' => ['@99999999999999'],
+            'the first moment of the year 10000' => ['@253402300800'],
             'negative year' => ['-0001-01-01T00:00:00Z'],
             'year zero' => ['0000-01-01T00:00:00Z'],
         ];
