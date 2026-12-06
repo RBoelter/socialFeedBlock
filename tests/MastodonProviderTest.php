@@ -238,12 +238,12 @@ final class MastodonProviderTest extends TestCase
     public function customEmojiCodesAreDroppedFromTheTextAndOtherColonsKept(): void
     {
         $post = $this->fetchStatusWith([
-            'content' => '<p>Open :oa: access :not_an_emoji: at 10:30:oa: and :oa::oa:</p><p><strong>Note:</strong>:oa:</p>',
+            'content' => '<p>Open :oa: access :not_an_emoji: at 10:30:oa: and :oa::oa: or :oa:oa: tail</p><p><strong>Note:</strong>:oa:</p>',
             'spoiler_text' => '',
             'emojis' => [['shortcode' => 'oa'], ['shortcode' => '']],
         ]);
 
-        self::assertSame('<p>Open  access :not_an_emoji: at 10:30 and </p><p><strong>Note:</strong></p>', $post->html);
+        self::assertSame('<p>Open  access :not_an_emoji: at 10:30 and  or oa: tail</p><p><strong>Note:</strong></p>', $post->html);
     }
 
     #[Test]
@@ -289,7 +289,8 @@ final class MastodonProviderTest extends TestCase
     {
         $statuses = json_decode(Fixture::json('mastodon-statuses.json'), true);
         $paragraph = '<p>' . str_repeat('a', MastodonProvider::MAX_CONTENT_BYTES - 7) . '</p>';
-        $statuses[0]['content'] = $paragraph . 'x';
+        // Sanitising would shrink it to a few bytes: only a check before it skips the post
+        $statuses[0]['content'] = str_pad('<p>ok</p>', MastodonProvider::MAX_CONTENT_BYTES + 1, '<img src="x">');
         $statuses[1]['reblog']['content'] = $paragraph;
         $provider = $this->provider([new Response(200, [], json_encode(array_slice($statuses, 0, 2), JSON_THROW_ON_ERROR))]);
 
@@ -495,6 +496,20 @@ final class MastodonProviderTest extends TestCase
 
         self::assertStringContainsString('/accounts/lookup', $this->requestUri(0));
         self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/109/statuses?', $this->requestUri(1));
+    }
+
+    #[Test]
+    public function anAccountIdAsLongAsTheLargest64BitNumberIsUsedAndCached(): void
+    {
+        $id = '18446744073709551615';
+        self::assertSame(MastodonProvider::MAX_ACCOUNT_ID_DIGITS, strlen($id));
+        $cache = new Repository(new ArrayStore());
+        $this->provider([new Response(200, [], '{"id":"' . $id . '"}'), Fixture::response('mastodon-statuses.json')], $cache)
+            ->fetch($this->account());
+
+        $this->provider([Fixture::response('mastodon-statuses.json')], $cache)->fetch($this->account());
+
+        self::assertStringStartsWith('https://mastodon.example/api/v1/accounts/' . $id . '/statuses?', $this->requestUri(0));
     }
 
     #[Test]
