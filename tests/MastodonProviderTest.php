@@ -246,20 +246,35 @@ final class MastodonProviderTest extends TestCase
     }
 
     #[Test]
-    public function thousandsOfEmojiCodesTakeNoNoticeableTime(): void
+    public function tensOfThousandsOfEmojiCodesTakeNoNoticeableTime(): void
     {
-        $emojis = array_map(static fn (int $i): array => ['shortcode' => 'e' . $i], range(1, 8000));
+        // As many codes and as long a text as a response may carry; replacing code by code took over two seconds
+        $emojis = array_map(static fn (int $i): array => ['shortcode' => 'e' . $i], range(1, 36000));
         $start = microtime(true);
 
         $post = $this->fetchStatusWith([
             // Colons that start no code are what made replacing code by code slow
-            'content' => '<p>' . str_repeat('a:b ', 50000) . ':e1:</p>',
+            'content' => '<p>' . str_repeat('a:b ', 16000) . ':e1:</p>',
             'spoiler_text' => '',
             'emojis' => $emojis,
         ]);
 
         self::assertStringNotContainsString(':e1:', $post->html);
-        self::assertLessThan(1.0, microtime(true) - $start);
+        self::assertLessThan(0.8, microtime(true) - $start);
+    }
+
+    #[Test]
+    public function aPostWithMoreTextThanAnyServerAllowsIsSkippedBeforeItIsSanitised(): void
+    {
+        $statuses = json_decode(Fixture::json('mastodon-statuses.json'), true);
+        $paragraph = '<p>' . str_repeat('a', MastodonProvider::MAX_CONTENT_BYTES - 7) . '</p>';
+        $statuses[0]['content'] = $paragraph . 'x';
+        $statuses[1]['reblog']['content'] = $paragraph;
+        $provider = $this->provider([new Response(200, [], json_encode(array_slice($statuses, 0, 2), JSON_THROW_ON_ERROR))]);
+
+        $posts = $provider->fetch(new FeedConfig('mastodon', 'hashtag', 'openaccess', 'mastodon.example', 5, false, false, 15));
+
+        self::assertSame(['555'], self::ids($posts), 'one byte over the limit is skipped, the limit itself is kept');
     }
 
     #[Test]

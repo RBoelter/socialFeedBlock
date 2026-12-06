@@ -30,6 +30,14 @@ final class MastodonProvider implements FeedProvider
 
     private const ACCOUNT_ID_KEY = 'socialFeedBlock:mastodonAccountId:';
 
+    /**
+     * 64 KiB of HTML per post. A Mastodon post is limited to 500 characters by
+     * default, a few thousand on some servers, so its HTML stays far below this.
+     * Sanitising takes about 150 times the memory of the text: a hostile server
+     * could otherwise send one post that takes more than PHP's memory_limit.
+     */
+    public const MAX_CONTENT_BYTES = 65536;
+
     public function __construct(
         private readonly ApiClient $api,
         private readonly HtmlSanitizer $sanitizer,
@@ -149,7 +157,8 @@ final class MastodonProvider implements FeedProvider
         $url = Payload::webUrl($original, 'url');
         $createdAt = Payload::date($original, 'created_at');
         $author = Payload::get($original, 'account');
-        if ($url === null || $createdAt === null || !is_array($author)) {
+        $content = Payload::string($original, 'content') ?? '';
+        if ($url === null || $createdAt === null || !is_array($author) || strlen($content) > self::MAX_CONTENT_BYTES) {
             return null;
         }
 
@@ -165,7 +174,7 @@ final class MastodonProvider implements FeedProvider
             createdAt: $createdAt,
             // Text behind a content warning is not shown, only linked to
             html: $contentWarning === '' && !$sensitive
-                ? $this->sanitizer->clean($this->withoutEmojiCodes(Payload::string($original, 'content') ?? '', $emojiCodes))
+                ? $this->sanitizer->clean($this->withoutEmojiCodes($content, $emojiCodes))
                 : '',
             contentWarning: $contentWarning === '' ? null : $contentWarning,
             repostedBy: is_array($reblog) ? $this->reposterName($status) : null,
